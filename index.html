@@ -1,0 +1,2085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UNHOUSE BAR — Daily Stock &amp; Sales Manager</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    @media print {
+      @page { size: A4 landscape; margin: 1cm; }
+      body { background: white !important; color: #0f172a !important; font-size: 10pt; }
+      header, #loginModal, #itemModal, #reportModal, #importModal, #userModal, #editUserModal, button, .no-print { display: none !important; }
+      #inventoryTable th:last-child, #inventoryTable td:last-child { display: none !important; }
+      input, select, textarea { border: none !important; background: transparent !important; padding: 0 !important; color: #0f172a !important; }
+      .print-only { display: block !important; }
+      .print-only.flex { display: flex !important; }
+      .print-summary { display: block !important; margin-top: 16px; page-break-inside: avoid; }
+      .print-summary .summary-grid { display: grid !important; grid-template-columns: 1fr 1fr; gap: 16px; }
+      .print-summary .summary-box { border: 2px solid #0f172a !important; padding: 8px !important; }
+      .print-summary .row { display: flex; justify-content: space-between; border-bottom: 1px dashed #94a3b8; padding: 3px 0; font-size: 9pt; }
+      .print-summary h4 { font-size: 11pt; font-weight: bold; border-bottom: 2px solid #0f172a; padding-bottom: 4px; margin-bottom: 6px; }
+      table { width: 100% !important; border-collapse: collapse !important; }
+      th, td { border: 1px solid #64748b !important; padding: 4px 6px !important; }
+      th { background: #e2e8f0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+    .print-only { display: none; }
+    .print-summary { display: none; }
+    @keyframes pop { from { opacity: 0; transform: translateY(16px) scale(.96); } to { opacity: 1; transform: none; } }
+    .animate-pop { animation: pop .4s cubic-bezier(.2,.8,.2,1); }
+    input[type=number]::-webkit-inner-spin-button { opacity: 0.3; }
+    .summary-row { display: flex; justify-content: space-between; align-items: center; padding: .35rem .5rem; border-bottom: 1px dashed #cbd5e1; }
+    .summary-row:last-child { border-bottom: none; }
+    .summary-row label { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #475569; }
+    .summary-row input, .summary-row textarea { width: 120px; text-align: right; font-size: .75rem; font-weight: 700; padding: .25rem .4rem; }
+    .summary-row input:focus, .summary-row textarea:focus { outline: 2px solid #3b82f6; border-radius: 4px; }
+    .summary-row.auto input { background: #f1f5f9; color: #1e3a8a; }
+    .role-badge { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 9999px; text-transform: uppercase; letter-spacing: .04em; }
+    .role-admin   { background: #fee2e2; color: #991b1b; }
+    .role-manager { background: #dbeafe; color: #1e40af; }
+    .role-cashier { background: #dcfce7; color: #166534; }
+
+    /* inline cell styles */
+    .cell-input {
+      border: 1px solid transparent;
+      background: transparent;
+      text-align: center;
+      width: 100%;
+      max-width: 78px;
+      padding: 2px 4px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      transition: border-color .12s, background .12s;
+    }
+    .cell-input:hover { border-color: #cbd5e1; background: #fff; }
+    .cell-input:focus { border-color: #3b82f6; background: #fff; outline: none; box-shadow: 0 0 0 2px rgba(59,130,246,.2); }
+    .cell-input.saving { opacity: .55; }
+    .cell-input.saved  { animation: savedFlash 0.6s ease-out; }
+    @keyframes savedFlash { 0% { background: #d1fae5; } 100% { background: transparent; } }
+    .row-neg input, .row-neg td { background: #fee2e2 !important; }
+    .row-neg td[data-cell="closing"] { color: #991b1b !important; }
+    tr.row-low td[data-cell="closing"] { color: #b45309 !important; }
+
+    /* undo toast */
+    #undoToast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 45;
+      transition: opacity .25s, transform .25s;
+    }
+    #undoToast.hide { opacity: 0; transform: translateY(10px); pointer-events: none; }
+
+    /* session idle alert */
+    #idleWarn {
+      position: fixed; top: 60px; left: 50%; transform: translateX(-50%);
+      z-index: 48;
+      transition: opacity .3s;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans min-h-screen">
+
+  <!-- ═══════════ LOGIN ═══════════ -->
+  <div id="loginModal" class="fixed inset-0 z-50 flex items-center justify-center p-4"
+       style="background: linear-gradient(135deg,#0f172a 0%,#1e3a8a 50%,#0f172a 100%)">
+    <div class="animate-pop bg-white rounded-2xl shadow-2xl max-w-md w-full p-8">
+      <div class="text-center mb-6">
+        <div class="w-16 h-16 mx-auto rounded-full flex items-center justify-center text-white text-2xl mb-3"
+             style="background:linear-gradient(135deg,#2563eb,#1d4ed8)">
+          <i class="fa-solid fa-martini-glass-citrus"></i>
+        </div>
+        <h1 class="text-2xl font-bold text-slate-900">UNHOUSE BAR</h1>
+        <p class="text-xs text-slate-500 mt-1">Daily Stock &amp; Sales Manager · Secure Sign In</p>
+      </div>
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1 uppercase tracking-wide">Username</label>
+          <input id="loginUser" type="text" required autocomplete="username"
+                 class="w-full border-2 border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none"
+                 placeholder="admin">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1 uppercase tracking-wide">Password</label>
+          <input id="loginPass" type="password" required autocomplete="current-password"
+                 class="w-full border-2 border-slate-200 rounded-lg px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none"
+                 placeholder="••••••••">
+        </div>
+        <div id="loginError" class="hidden text-xs text-rose-600 font-semibold text-center bg-rose-50 p-2 rounded-lg"></div>
+        <button type="submit" class="w-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold py-2.5 rounded-lg shadow-lg transition">
+          <i class="fa-solid fa-right-to-bracket mr-2"></i>Sign In
+        </button>
+        <p class="text-[10px] text-center text-slate-400 mt-3">
+          Demo: <b>admin</b>/admin2026 · <b>manager</b>/manager2026 · <b>cashier</b>/cashier2026
+        </p>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══════════ IDLE WARN ═══════════ -->
+  <div id="idleWarn" class="hidden bg-amber-100 border-2 border-amber-400 text-amber-900 px-4 py-2 rounded-lg shadow-lg text-xs font-semibold">
+    <i class="fa-solid fa-clock mr-1"></i>Session idle for 8h — please re-login.
+    <button onclick="location.reload()" class="ml-2 underline font-bold">Reload</button>
+  </div>
+
+  <!-- ═══════════ HEADER ═══════════ -->
+  <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-40 no-print">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="bg-blue-600 p-2.5 rounded-xl shadow-md"><i class="fa-solid fa-martini-glass-citrus text-xl"></i></div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight flex items-center gap-2 flex-wrap">
+            <span>UNHOUSE BAR</span>
+            <span id="headerRoleBadge" class="text-xs bg-slate-700 px-2.5 py-0.5 rounded-full">Sign in</span>
+            <span id="headerUserPill" class="text-xs font-normal text-slate-300 hidden"></span>
+          </h1>
+          <p class="text-xs text-slate-400">Daily Stock &amp; Sales System</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 gap-2 text-xs">
+          <i class="fa-solid fa-user-check text-blue-400"></i>
+          <span id="displayUserName" class="font-semibold">Signed out</span>
+          <button id="logoutBtn" type="button" class="text-slate-400 hover:text-rose-400 ml-1" title="Logout">
+            <i class="fa-solid fa-right-from-bracket"></i>
+          </button>
+        </div>
+        <button id="usersBtn" type="button" class="hidden bg-purple-600 hover:bg-purple-700 text-white px-3 py-2 rounded-lg text-xs font-semibold shadow-md">
+          <i class="fa-solid fa-users-gear mr-1"></i>Users
+        </button>
+        <button id="newItemBtn" type="button" class="hidden bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-lg text-xs font-semibold shadow-md">
+          <i class="fa-solid fa-plus mr-1"></i>New Item
+        </button>
+        <button id="approveBtn" type="button" class="hidden bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-xs font-semibold shadow-md">
+          <i class="fa-solid fa-check-double mr-1"></i>Approve Day
+        </button>
+        <button id="reopenBtn" type="button" class="hidden bg-rose-600 hover:bg-rose-700 text-white px-3 py-2 rounded-lg text-xs font-semibold shadow-md">
+          <i class="fa-solid fa-unlock mr-1"></i>Re-open
+        </button>
+        <button id="backupBtn" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs border border-slate-700" title="Download JSON backup">
+          <i class="fa-solid fa-download text-sky-400 mr-1"></i>Backup
+        </button>
+        <button id="restoreBtn" type="button" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs border border-slate-700" title="Restore day from JSON backup">
+          <i class="fa-solid fa-rotate-left text-amber-400 mr-1"></i>Restore
+        </button>
+        <button id="templateBtn" type="button" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs border border-slate-700">
+          <i class="fa-solid fa-file-excel text-emerald-400 mr-1"></i>Template
+        </button>
+        <button id="uploadBtn" type="button" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs border border-slate-700">
+          <i class="fa-solid fa-file-import text-blue-400 mr-1"></i>Upload
+        </button>
+        <button id="exportAllBtn" type="button" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs border border-slate-700">
+          <i class="fa-solid fa-database text-purple-400 mr-1"></i>Export All
+        </button>
+        <button id="exportBtn" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs border border-slate-700">
+          <i class="fa-solid fa-file-csv text-emerald-400 mr-1"></i>CSV
+        </button>
+        <button id="printBtn" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs border border-slate-700">
+          <i class="fa-solid fa-print text-amber-400 mr-1"></i>Print
+        </button>
+        <button id="reportBtn" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs border border-slate-700">
+          <i class="fa-solid fa-chart-line text-purple-400 mr-1"></i>Report
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <input type="file" id="fileRestoreInput" accept=".json" class="hidden">
+  <input type="file" id="fileUploadInput" accept=".xlsx,.xls" class="hidden">
+
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-5">
+
+    <!-- Print Header -->
+    <div class="print-only mb-4 border-b-2 border-slate-800 pb-3">
+      <div class="flex justify-between items-start">
+        <div>
+          <h2 class="text-xl font-bold uppercase">UNHOUSE BAR — DAILY STOCK &amp; SALES REPORT</h2>
+          <p class="text-sm font-semibold mt-1">Date: <span id="printDate">--</span></p>
+          <p class="text-sm font-semibold">Status: <span id="printStatus">Pending</span></p>
+        </div>
+        <p class="text-sm">Generated by: <span id="printUser">--</span></p>
+      </div>
+    </div>
+
+    <!-- Date Navigation -->
+    <section class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3 no-print">
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="prevDateBtn" class="bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg text-sm font-semibold transition"><i class="fa-solid fa-chevron-left"></i></button>
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-calendar-day text-blue-600"></i>
+          <input type="date" id="selectedDate" class="bg-slate-50 border border-slate-300 rounded-lg text-sm font-bold p-2 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+        </div>
+        <button id="nextDateBtn" class="bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg text-sm font-semibold transition"><i class="fa-solid fa-chevron-right"></i></button>
+        <button id="todayBtn" class="bg-blue-50 hover:bg-blue-100 text-blue-700 px-3 py-2 rounded-lg text-xs font-bold transition">Today</button>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="dayLabel" class="text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1.5 rounded-full">--</span>
+        <span id="dayStatusBadge" class="text-xs font-bold px-3 py-1.5 rounded-full bg-amber-100 text-amber-800">PENDING</span>
+        <span id="saveStatus" class="text-xs text-emerald-600 font-semibold opacity-0 transition-opacity">
+          <i class="fa-solid fa-cloud-arrow-up mr-1"></i>Saved
+        </span>
+      </div>
+    </section>
+
+    <!-- KPIs -->
+    <section class="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-semibold text-slate-400 uppercase">Items</span>
+          <i class="fa-solid fa-list text-blue-500 bg-blue-50 p-2 rounded-lg"></i>
+        </div>
+        <h3 id="kpiItems" class="text-2xl font-bold mt-2 text-slate-800">0</h3>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-semibold text-slate-400 uppercase">Sold</span>
+          <i class="fa-solid fa-cash-register text-amber-500 bg-amber-50 p-2 rounded-lg"></i>
+        </div>
+        <h3 id="kpiSold" class="text-2xl font-bold mt-2 text-slate-800">0</h3>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-semibold text-slate-400 uppercase">Revenue</span>
+          <i class="fa-solid fa-sack-dollar text-emerald-500 bg-emerald-50 p-2 rounded-lg"></i>
+        </div>
+        <h3 id="kpiRevenue" class="text-2xl font-bold mt-2 text-emerald-600">$0.00</h3>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-semibold text-slate-400 uppercase">To Tots</span>
+          <i class="fa-solid fa-right-left text-purple-500 bg-purple-50 p-2 rounded-lg"></i>
+        </div>
+        <h3 id="kpiTransfer" class="text-2xl font-bold mt-2 text-purple-600">0</h3>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-semibold text-slate-400 uppercase">Low Stock</span>
+          <i class="fa-solid fa-triangle-exclamation text-rose-500 bg-rose-50 p-2 rounded-lg"></i>
+        </div>
+        <h3 id="kpiLowStock" class="text-2xl font-bold mt-2 text-rose-600">0</h3>
+      </div>
+    </section>
+
+    <!-- Filters + bulk helpers -->
+    <section class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3 no-print">
+      <div class="flex flex-wrap gap-2" id="categoryFilter">
+        <button data-category="All" class="cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white">All</button>
+        <button data-category="Beers &amp; Malt" class="cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">🍺 Beers &amp; Malt</button>
+        <button data-category="Soft Drinks &amp; Energy Drinks" class="cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">🥤 Soft Drinks &amp; Energy</button>
+        <button data-category="Spirits, Whisky &amp; Wine" class="cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">🥃 Spirits &amp; Wine</button>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="relative">
+          <input id="searchInput" type="search" placeholder="Search item…"
+                 class="w-full md:w-56 bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs pr-7 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          <button id="clearSearchBtn" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-rose-500">
+            <i class="fa-solid fa-xmark text-xs"></i>
+          </button>
+        </div>
+        <select id="bulkAction" class="bg-slate-50 border border-slate-300 rounded-lg text-xs py-2 px-2 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          <option value="">Bulk actions…</option>
+          <option value="clearSold">Zero out Sold</option>
+          <option value="clearAdded">Zero out Added</option>
+          <option value="clearTransfer">Zero out To Tots</option>
+        </select>
+        <button id="carryForwardBtn" class="hidden bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-xs font-semibold shadow-md whitespace-nowrap">
+          <i class="fa-solid fa-forward mr-1"></i>Carry Forward
+        </button>
+      </div>
+    </section>
+
+    <!-- Table -->
+    <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse" id="inventoryTable">
+          <thead>
+            <tr class="bg-slate-900 text-slate-200 text-xs uppercase tracking-wider font-semibold">
+              <th class="p-3 text-center w-10">#</th>
+              <th class="p-3">Item ID</th>
+              <th class="p-3">Description</th>
+              <th class="p-3">Category</th>
+              <th class="p-3 text-center">Unit</th>
+              <th class="p-3 text-center">Opening</th>
+              <th class="p-3 text-center">Added</th>
+              <th class="p-3 text-center bg-slate-800">Total</th>
+              <th class="p-3 text-center">Sold</th>
+              <th class="p-3 text-right">Price</th>
+              <th class="p-3 text-right bg-slate-800">Amount</th>
+              <th class="p-3 text-center">To Tots</th>
+              <th class="p-3 text-center bg-slate-800">Closing</th>
+              <th class="p-3">Comments</th>
+              <th class="p-3 text-center no-print">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-slate-200 text-xs font-medium"></tbody>
+        </table>
+      </div>
+      <div id="emptyState" class="hidden p-8 text-center text-sm text-slate-500">
+        No items for this date. Click <b>New Item</b> (Admin), or navigate to a previous day to auto-carry-forward.
+      </div>
+    </section>
+
+    <!-- Day notes (visible to all roles) -->
+    <section class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 no-print">
+      <label class="block text-xs font-bold text-slate-600 uppercase mb-2">
+        <i class="fa-solid fa-note-sticky mr-1 text-amber-500"></i>Day notes (visible to all roles)
+      </label>
+      <textarea id="dayNotes" rows="2" maxlength="500" placeholder="Closed early for maintenance / VIP party / etc."
+        class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"></textarea>
+    </section>
+
+    <!-- ═══════════ SUMMARY NOTES & POS REPORTS ═══════════ -->
+    <section id="summarySection" class="grid md:grid-cols-2 gap-4 no-print">
+
+      <!-- SUMMARY NOTES -->
+      <div class="bg-white rounded-xl shadow-sm border-2 border-slate-300 overflow-hidden summary-box">
+        <div class="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
+          <h3 class="text-sm font-bold tracking-wide"><i class="fa-solid fa-receipt mr-2 text-amber-400"></i>SUMMARY NOTES</h3>
+          <span id="summaryBalanceBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-700 text-slate-200">—</span>
+        </div>
+        <div class="p-3">
+          <div class="summary-row auto">
+            <label>Total Sales</label>
+            <input id="sumTotalSales" type="number" readonly value="0.00">
+          </div>
+          <div class="summary-row">
+            <label>Credit</label>
+            <input id="sumCredit" type="number" min="0" step="0.01" value="0">
+          </div>
+          <div class="summary-row">
+            <label>Gift Card</label>
+            <input id="sumGiftCard" type="number" min="0" step="0.01" value="0">
+          </div>
+          <div class="summary-row">
+            <label>Disc / Comp</label>
+            <input id="sumDiscComp" type="number" min="0" step="0.01" value="0">
+          </div>
+          <div class="summary-row">
+            <label>Exp. Cash <span class="text-[9px] text-slate-400 normal-case">(SSP → USD)</span></label>
+            <input id="sumExpCash" type="number" min="0" step="0.01" value="0">
+          </div>
+          <div class="summary-row">
+            <label>SSP</label>
+            <input id="sumSSP" type="number" min="0" step="0.01" value="0">
+          </div>
+          <div class="summary-row">
+            <label>USD</label>
+            <input id="sumUSD" type="number" min="0" step="0.01" value="0">
+          </div>
+          <div class="summary-row">
+            <label>Exchange Rate (SSP / USD)</label>
+            <input id="sumRate" type="number" min="1" step="1" value="4500" class="!w-24">
+          </div>
+        </div>
+      </div>
+
+      <!-- POS REPORTS -->
+      <div class="bg-white rounded-xl shadow-sm border-2 border-slate-300 overflow-hidden summary-box">
+        <div class="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
+          <h3 class="text-sm font-bold tracking-wide"><i class="fa-solid fa-cash-register mr-2 text-emerald-400"></i>POS REPORTS</h3>
+          <span class="text-[10px] text-slate-400">Excess / Shortage vs Cash</span>
+        </div>
+        <div class="p-3">
+          <div class="summary-row">
+            <label>Excess</label>
+            <input id="posExcess" type="number" min="0" step="0.01" value="0">
+          </div>
+          <div class="summary-row">
+            <label>Shortage</label>
+            <input id="posShortage" type="number" min="0" step="0.01" value="0">
+          </div>
+          <div class="summary-row">
+            <label>SSP</label>
+            <input id="posSSP" type="number" min="0" step="0.01" value="0">
+          </div>
+          <div class="summary-row">
+            <label>USD</label>
+            <input id="posUSD" type="number" min="0" step="0.01" value="0">
+          </div>
+          <div class="mt-2 pt-2 border-t border-slate-200">
+            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">POS Notes / Items (up to 4 rows)</label>
+            <textarea id="posNotes" rows="4" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-mono"
+              placeholder="Markon (juice and water) comp&#10;Ban Chef - 1&#10;Sunua Chef - 1"></textarea>
+          </div>
+          <div class="mt-2 flex justify-end">
+            <span class="text-[10px] text-slate-500 font-semibold">
+              Signed: <span id="posSignedBy" class="text-slate-700">—</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Print Summary block -->
+    <div class="print-summary">
+      <div class="summary-grid">
+        <div class="summary-box">
+          <h4>SUMMARY NOTES</h4>
+          <div class="row"><span>Total Sales</span><span id="pSumTotal">0.00</span></div>
+          <div class="row"><span>Credit</span><span id="pSumCredit">0</span></div>
+          <div class="row"><span>Gift Card</span><span id="pSumGift">0</span></div>
+          <div class="row"><span>Disc / Comp</span><span id="pSumDisc">0</span></div>
+          <div class="row"><span>Exp. Cash</span><span id="pSumExp">0</span></div>
+          <div class="row"><span>SSP</span><span id="pSumSsp">0</span></div>
+          <div class="row"><span>USD</span><span id="pSumUsd">0</span></div>
+          <div class="row"><span>Exchange Rate</span><span id="pSumRate">4500</span></div>
+        </div>
+        <div class="summary-box">
+          <h4>POS REPORTS</h4>
+          <div class="row"><span>Excess</span><span id="pPosExcess">0</span></div>
+          <div class="row"><span>Shortage</span><span id="pPosShort">0</span></div>
+          <div class="row"><span>SSP</span><span id="pPosSsp">0</span></div>
+          <div class="row"><span>USD</span><span id="pPosUsd">0</span></div>
+          <div style="margin-top:6px;font-size:9pt;white-space:pre-wrap;" id="pPosNotes">—</div>
+        </div>
+      </div>
+      <div style="margin-top:8px;font-size:9pt;"><b>Day notes:</b> <span id="pDayNotes">—</span></div>
+    </div>
+
+    <!-- Print Signatures -->
+    <div class="print-only flex justify-between mt-10">
+      <div class="w-1/3 border-t-2 border-slate-800 pt-2 text-center text-xs font-bold">Cashier Signature</div>
+      <div class="w-1/3 border-t-2 border-slate-800 pt-2 text-center text-xs font-bold">Bar Manager Signature</div>
+      <div class="w-1/3 border-t-2 border-slate-800 pt-2 text-center text-xs font-bold">Auditor / Verifier</div>
+    </div>
+  </main>
+
+  <!-- ═══════════ UNDO TOAST ═══════════ -->
+  <div id="undoToast" class="bg-slate-900 text-white px-4 py-2.5 rounded-lg shadow-2xl text-xs font-semibold flex items-center gap-3 hide">
+    <span id="undoText">Changed</span>
+    <button id="undoBtn" class="bg-amber-500 hover:bg-amber-600 text-slate-900 px-2.5 py-1 rounded text-[11px] font-bold">
+      <i class="fa-solid fa-rotate-left mr-1"></i>Undo
+    </button>
+  </div>
+
+  <!-- ═══════════ ITEM MODAL ═══════════ -->
+  <div id="itemModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden border border-slate-200">
+      <div class="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+        <h3 id="modalTitle" class="font-bold text-sm">Add / Edit Item</h3>
+        <button id="closeItemX" type="button" class="text-slate-300 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <form id="itemForm" class="p-6 space-y-4">
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1 text-slate-600">Item ID</label>
+            <input id="itemId" required readonly class="w-full bg-slate-100 border rounded-lg px-3 py-2 text-xs font-mono font-bold text-slate-600">
+          </div>
+          <div class="col-span-2">
+            <label class="block text-xs font-semibold mb-1 text-slate-600">Description</label>
+            <input id="itemDescription" required maxlength="120" class="w-full border rounded-lg px-3 py-2 text-xs">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1 text-slate-600">Category</label>
+            <select id="itemCategory" required class="w-full border rounded-lg px-3 py-2 text-xs">
+              <option value="Beers &amp; Malt">Beers &amp; Malt</option>
+              <option value="Soft Drinks &amp; Energy Drinks">Soft Drinks &amp; Energy Drinks</option>
+              <option value="Spirits, Whisky &amp; Wine">Spirits, Whisky &amp; Wine</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1 text-slate-600">Unit</label>
+            <input id="itemUnit" required maxlength="30" class="w-full border rounded-lg px-3 py-2 text-xs" placeholder="Btl / Can / Tot / Pkt">
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div><label class="block text-xs font-semibold mb-1 text-slate-600">Opening</label><input id="itemOpening" type="number" min="0" step="any" required value="0" class="w-full border rounded-lg px-3 py-2 text-xs"></div>
+          <div><label class="block text-xs font-semibold mb-1 text-slate-600">Added</label><input id="itemAdded" type="number" min="0" step="any" value="0" class="w-full border rounded-lg px-3 py-2 text-xs"></div>
+          <div><label class="block text-xs font-semibold mb-1 text-slate-600">Sold</label><input id="itemSold" type="number" min="0" step="any" value="0" class="w-full border rounded-lg px-3 py-2 text-xs"></div>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div><label class="block text-xs font-semibold mb-1 text-slate-600">Unit Price ($)</label><input id="itemPrice" type="number" min="0" step="0.01" value="0.00" class="w-full border rounded-lg px-3 py-2 text-xs"></div>
+          <div><label class="block text-xs font-semibold mb-1 text-slate-600">To Tots</label><input id="itemTransfer" type="number" min="0" step="any" value="0" class="w-full border rounded-lg px-3 py-2 text-xs"></div>
+          <div><label class="block text-xs font-semibold mb-1 text-slate-600">Min Stock</label><input id="itemMinStock" type="number" min="0" step="1" value="5" class="w-full border border-amber-300 rounded-lg px-3 py-2 text-xs bg-amber-50"></div>
+        </div>
+        <div><label class="block text-xs font-semibold mb-1 text-slate-600">Comments</label><input id="itemComments" maxlength="300" class="w-full border rounded-lg px-3 py-2 text-xs"></div>
+        <div class="flex justify-between items-center pt-2">
+          <button id="deleteItemBtn" type="button" class="hidden bg-rose-100 hover:bg-rose-200 text-rose-700 px-4 py-2 rounded-lg text-xs font-bold">
+            <i class="fa-solid fa-trash mr-1"></i>Delete
+          </button>
+          <div class="flex gap-2 ml-auto">
+            <button id="cancelItemBtn" type="button" class="bg-slate-100 hover:bg-slate-200 px-4 py-2 rounded-lg text-xs font-semibold">Cancel</button>
+            <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-xs font-semibold shadow-md">Save</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ═══════════ REPORT MODAL ═══════════ -->
+  <div id="reportModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl p-6 w-full max-w-3xl max-h-[90vh] overflow-y-auto space-y-4">
+      <div class="flex justify-between items-center border-b pb-3">
+        <h3 class="font-bold text-base">Multi-Day Sales Report</h3>
+        <button id="closeReportX" type="button"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="grid sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border">
+        <div><label class="block text-xs font-semibold mb-1">Start</label><input id="reportStart" type="date" class="w-full border rounded-lg px-3 py-2 text-xs"></div>
+        <div><label class="block text-xs font-semibold mb-1">End</label><input id="reportEnd" type="date" class="w-full border rounded-lg px-3 py-2 text-xs"></div>
+        <div class="flex items-end"><button id="generateReportBtn" type="button" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 rounded-lg text-xs">Generate</button></div>
+      </div>
+      <div id="reportResult" class="overflow-x-auto text-xs">
+        <p class="text-slate-500 text-center py-6">Select dates and click Generate.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════ IMPORT RESULT MODAL ═══════════ -->
+  <div id="importModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl p-6 w-full max-w-lg space-y-4">
+      <div class="flex justify-between items-center border-b pb-3">
+        <h3 id="importTitle" class="font-bold text-base">Import Result</h3>
+        <button id="closeImportX" type="button"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div id="importBody" class="text-xs space-y-2 max-h-[60vh] overflow-y-auto"></div>
+      <div class="flex justify-end">
+        <button id="closeImportBtn" type="button" class="bg-slate-100 hover:bg-slate-200 px-4 py-2 rounded-lg text-xs font-semibold">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════ USER MANAGEMENT MODAL ═══════════ -->
+  <div id="userModal" class="fixed inset-0 bg-slate-900/70 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl p-6 w-full max-w-3xl max-h-[92vh] overflow-y-auto space-y-4">
+      <div class="flex justify-between items-center border-b pb-3">
+        <h3 class="font-bold text-base"><i class="fa-solid fa-users-gear mr-2 text-purple-600"></i>User Management</h3>
+        <button id="closeUsersX" type="button"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+
+      <div class="bg-blue-50 border border-blue-200 rounded-xl p-4">
+        <h4 class="text-xs font-bold text-blue-800 uppercase mb-3">Create New User</h4>
+        <form id="createUserForm" class="grid sm:grid-cols-2 md:grid-cols-4 gap-2">
+          <input id="cuUsername" required minlength="3" maxlength="30" placeholder="Username"
+                 class="border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono">
+          <input id="cuName" required maxlength="80" placeholder="Full Name"
+                 class="border border-slate-300 rounded-lg px-3 py-2 text-xs">
+          <input id="cuPassword" required minlength="6" type="password" placeholder="Password (6+)"
+                 class="border border-slate-300 rounded-lg px-3 py-2 text-xs">
+          <select id="cuRole" required class="border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold">
+            <option value="Cashier">Cashier</option>
+            <option value="Manager">Manager</option>
+            <option value="Admin">Admin</option>
+          </select>
+          <button type="submit" class="sm:col-span-2 md:col-span-4 bg-purple-600 hover:bg-purple-700 text-white rounded-lg py-2 text-xs font-bold shadow-md">
+            <i class="fa-solid fa-user-plus mr-1"></i>Create User
+          </button>
+        </form>
+      </div>
+
+      <div class="grid sm:grid-cols-3 gap-2 text-[10px]">
+        <div class="bg-rose-50 border border-rose-200 rounded-lg p-2">
+          <span class="role-badge role-admin">ADMIN</span>
+          <p class="mt-1 text-slate-600">Full access: items, prices, users, backup/restore, upload, approve, bulk actions.</p>
+        </div>
+        <div class="bg-blue-50 border border-blue-200 rounded-lg p-2">
+          <span class="role-badge role-manager">MANAGER</span>
+          <p class="mt-1 text-slate-600">View only + Approve day. Cannot edit stock, items, summary, or users.</p>
+        </div>
+        <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-2">
+          <span class="role-badge role-cashier">CASHIER</span>
+          <p class="mt-1 text-slate-600">Inline edit Added, Sold, To Tots, Comments + Summary Notes &amp; POS Reports.</p>
+        </div>
+      </div>
+
+      <div>
+        <h4 class="text-xs font-bold text-slate-600 uppercase mb-2">Existing Users</h4>
+        <div id="userList" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════ EDIT USER MODAL ═══════════ -->
+  <div id="editUserModal" class="fixed inset-0 bg-slate-900/80 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl p-6 w-full max-w-md space-y-4">
+      <div class="flex justify-between items-center border-b pb-3">
+        <h3 class="font-bold text-base">Edit User</h3>
+        <button id="closeEditUserX" type="button"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <form id="editUserForm" class="space-y-3">
+        <input type="hidden" id="euUsername">
+        <div>
+          <label class="block text-xs font-semibold mb-1">Username</label>
+          <input id="euUsernameDisplay" disabled class="w-full bg-slate-100 border rounded-lg px-3 py-2 text-xs font-mono">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Full Name</label>
+          <input id="euName" required maxlength="80" class="w-full border rounded-lg px-3 py-2 text-xs">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Role</label>
+          <select id="euRole" required class="w-full border rounded-lg px-3 py-2 text-xs font-semibold">
+            <option value="Cashier">Cashier</option>
+            <option value="Manager">Manager</option>
+            <option value="Admin">Admin</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">New Password (leave blank to keep)</label>
+          <input id="euPassword" type="password" minlength="6" class="w-full border rounded-lg px-3 py-2 text-xs">
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="euDisabled" type="checkbox" class="rounded">
+          <label for="euDisabled" class="text-xs font-semibold text-slate-600">Account disabled (cannot sign in)</label>
+        </div>
+        <div class="flex justify-between items-center pt-2">
+          <button id="deleteUserBtn" type="button" class="bg-rose-100 hover:bg-rose-200 text-rose-700 px-4 py-2 rounded-lg text-xs font-bold">
+            <i class="fa-solid fa-trash mr-1"></i>Delete
+          </button>
+          <div class="flex gap-2">
+            <button id="cancelEditUserBtn" type="button" class="bg-slate-100 hover:bg-slate-200 px-4 py-2 rounded-lg text-xs font-semibold">Cancel</button>
+            <button type="submit" class="bg-purple-600 hover:bg-purple-700 text-white px-5 py-2 rounded-lg text-xs font-semibold shadow-md">Save</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   UNHOUSE BAR — DAILY STOCK & SALES MANAGER
+   + Inline editing + Dynamic title + Undo + bulk + Day notes
+   ============================================================ */
+
+const DEPOT = "UNHOUSE BAR";
+const PREFIX = "unhouse_bar_";
+const CATEGORIES = [
+  { name: "Beers & Malt",                 prefix: "BM" },
+  { name: "Soft Drinks & Energy Drinks",  prefix: "SE" },
+  { name: "Spirits, Whisky & Wine",       prefix: "SP" }
+];
+
+let currentUser     = null;
+let currentItems    = [];
+let currentCategory = "All";
+let editingCode     = null;
+let saveTimer       = null;
+let lastUndo        = null;       // { code, field, oldVal }
+let undoTimeout     = null;
+
+const dailyKey    = d => PREFIX + "daily_" + d;
+const summaryKey  = d => PREFIX + "summary_" + d;
+const approvalKey = d => PREFIX + "approval_" + d;
+const notesKey    = d => PREFIX + "notes_" + d;
+const USERS_KEY   = PREFIX + "users";
+const SESSION_KEY = PREFIX + "session";
+const SEED_KEY    = PREFIX + "seeded";
+
+function loadJSON(k, fb = null) {
+  try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; }
+  catch { return fb; }
+}
+function saveJSON(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+function shiftDate(s, days) {
+  const d = new Date(s + "T12:00:00");
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+const $ = id => document.getElementById(id);
+
+/* ---------- USERS ---------- */
+function ensureUsers() {
+  let u = loadJSON(USERS_KEY);
+  if (!u || !u.length) {
+    u = [
+      { username:"admin",   password:"admin2026",   name:"Administrator", role:"Admin",     disabled:false, createdAt:new Date().toISOString() },
+      { username:"manager", password:"manager2026", name:"Bar Manager",   role:"Manager",   disabled:false, createdAt:new Date().toISOString() },
+      { username:"cashier", password:"cashier2026", name:"Cashier",       role:"Cashier",   disabled:false, createdAt:new Date().toISOString() }
+    ];
+    saveJSON(USERS_KEY, u);
+  }
+  return u;
+}
+
+/* ---------- PERMISSIONS ---------- */
+const isAdmin      = () => currentUser && currentUser.role === "Admin";
+const isManager    = () => currentUser && currentUser.role === "Manager";
+const isCashier    = () => currentUser && currentUser.role === "Cashier";
+
+const canApprove       = () => currentUser && (currentUser.role === "Manager" || currentUser.role === "Admin");
+const canEditItems     = () => isAdmin();
+const canEditStock     = () => isCashier() || isAdmin();
+const canEditSummary   = () => isCashier() || isAdmin();
+const canManageUsers   = () => isAdmin();
+const canBackupRestore = () => isAdmin();
+const canUpload        = () => isAdmin();
+const canCarryForward  = () => isAdmin();
+
+/* ---------- DAY LOCK ---------- */
+function getApproval(date) { return loadJSON(approvalKey(date), null); }
+function isDayApproved(date) { return !!getApproval(date); }
+
+/* ---------- SAMPLE DATA ---------- */
+function sampleItems() {
+  return [
+    { item_code:"BM001", description:"BEERS (TOTAL)",              category:"Beers & Malt",                 unit:"Btl", opening:152, added:0, sold:0, price:2.00,  transfer_to_tots:0, min_stock:24, comments:"" },
+    { item_code:"BM002", description:"CORONA",                     category:"Beers & Malt",                 unit:"Btl", opening:0,   added:0, sold:0, price:2.50,  transfer_to_tots:0, min_stock:12, comments:"" },
+    { item_code:"BM008", description:"SAVANAH",                    category:"Beers & Malt",                 unit:"Btl", opening:11,  added:0, sold:0, price:2.50,  transfer_to_tots:0, min_stock:12, comments:"" },
+    { item_code:"SE017", description:"BAVARIA",                    category:"Soft Drinks & Energy Drinks",  unit:"Can", opening:27,  added:0, sold:0, price:2.00,  transfer_to_tots:0, min_stock:12, comments:"" },
+    { item_code:"SE018", description:"JUICE",                      category:"Soft Drinks & Energy Drinks",  unit:"Pkt", opening:8,   added:0, sold:0, price:3.00,  transfer_to_tots:0, min_stock:6,  comments:"" },
+    { item_code:"SE020", description:"REDBULL",                    category:"Soft Drinks & Energy Drinks",  unit:"Can", opening:6,   added:0, sold:0, price:2.50,  transfer_to_tots:0, min_stock:6,  comments:"" },
+    { item_code:"SE021", description:"SODA CAN",                   category:"Soft Drinks & Energy Drinks",  unit:"Can", opening:42,  added:0, sold:0, price:1.00,  transfer_to_tots:0, min_stock:24, comments:"" },
+    { item_code:"SE022", description:"SPARKLING WATER",            category:"Soft Drinks & Energy Drinks",  unit:"Can", opening:0,   added:0, sold:0, price:2.00,  transfer_to_tots:0, min_stock:12, comments:"" },
+    { item_code:"SE024", description:"WATER (SMALL)",              category:"Soft Drinks & Energy Drinks",  unit:"Btl", opening:0,   added:0, sold:0, price:0.50,  transfer_to_tots:0, min_stock:12, comments:"" },
+    { item_code:"SE025", description:"WATER (BIG)",                category:"Soft Drinks & Energy Drinks",  unit:"Btl", opening:10,  added:0, sold:0, price:1.00,  transfer_to_tots:0, min_stock:6,  comments:"" },
+    { item_code:"SP011", description:"ABSOLUTE VODKA (1LTR) Full Btl", category:"Spirits, Whisky & Wine",   unit:"Btl", opening:1,   added:0, sold:0, price:35.00, transfer_to_tots:0, min_stock:2,  comments:"" },
+    { item_code:"SP012", description:"ABSOLUTE VODKA (1LTR) Tot",       category:"Spirits, Whisky & Wine",  unit:"Tot", opening:46,  added:0, sold:0, price:1.00,  transfer_to_tots:0, min_stock:10, comments:"" },
+    { item_code:"SP015", description:"AMARULA MEDIUM (750ML) Full Btl", category:"Spirits, Whisky & Wine",  unit:"Btl", opening:1,   added:0, sold:0, price:20.00, transfer_to_tots:0, min_stock:2,  comments:"" }
+  ];
+}
+
+function defaultSummary() {
+  return {
+    credit: 0, gift_card: 0, disc_comp: 0, exp_cash: 0,
+    ssp: 0, usd: 0, rate: 4500,
+    excess: 0, shortage: 0, pos_ssp: 0, pos_usd: 0,
+    pos_notes: ""
+  };
+}
+
+function loadDay(date) {
+  let data = loadJSON(dailyKey(date));
+  if (data && Array.isArray(data.items)) return { ...data, _carried: false };
+  const prev = loadJSON(dailyKey(shiftDate(date, -1)));
+  if (prev && Array.isArray(prev.items)) {
+    const items = prev.items.map(it => {
+      const closing = (Number(it.opening)||0) + (Number(it.added)||0) - (Number(it.sold)||0) - (Number(it.transfer_to_tots)||0);
+      return { ...it, opening: Math.max(0, closing), added: 0, sold: 0, transfer_to_tots: 0 };
+    });
+    const fresh = { date, items };
+    saveJSON(dailyKey(date), fresh);
+    return { ...fresh, _carried: items.length };
+  }
+  if (date === today() && !localStorage.getItem(SEED_KEY)) {
+    const fresh = { date, items: sampleItems() };
+    saveJSON(dailyKey(date), fresh);
+    localStorage.setItem(SEED_KEY, "1");
+    return { ...fresh, _carried: 0 };
+  }
+  return { date, items: [], _carried: 0 };
+}
+
+function saveDay(items) {
+  const date = $("selectedDate").value;
+  saveJSON(dailyKey(date), { date, items });
+  showSaveStatus("Saved");
+}
+
+function loadSummary(date) {
+  const s = loadJSON(summaryKey(date));
+  return s ? { ...defaultSummary(), ...s } : defaultSummary();
+}
+function saveSummary() {
+  const date = $("selectedDate").value;
+  const s = {
+    credit:      Number($("sumCredit").value)||0,
+    gift_card:   Number($("sumGiftCard").value)||0,
+    disc_comp:   Number($("sumDiscComp").value)||0,
+    exp_cash:    Number($("sumExpCash").value)||0,
+    ssp:         Number($("sumSSP").value)||0,
+    usd:         Number($("sumUSD").value)||0,
+    rate:        Number($("sumRate").value)||4500,
+    excess:      Number($("posExcess").value)||0,
+    shortage:    Number($("posShortage").value)||0,
+    pos_ssp:     Number($("posSSP").value)||0,
+    pos_usd:     Number($("posUSD").value)||0,
+    pos_notes:   $("posNotes").value || ""
+  };
+  saveJSON(summaryKey(date), s);
+  updateSummaryCalc();
+  showSaveStatus("Saved");
+}
+
+function loadSummaryIntoUI(date) {
+  const s = loadSummary(date);
+  $("sumCredit").value   = s.credit;
+  $("sumGiftCard").value = s.gift_card;
+  $("sumDiscComp").value = s.disc_comp;
+  $("sumExpCash").value  = s.exp_cash;
+  $("sumSSP").value      = s.ssp;
+  $("sumUSD").value      = s.usd;
+  $("sumRate").value     = s.rate || 4500;
+  $("posExcess").value   = s.excess;
+  $("posShortage").value = s.shortage;
+  $("posSSP").value      = s.pos_ssp;
+  $("posUSD").value      = s.pos_usd;
+  $("posNotes").value    = s.pos_notes || "";
+  updateSummaryCalc();
+  applySummaryPermissions();
+}
+
+function applySummaryPermissions() {
+  const editable = canEditSummary() && !isDayApproved($("selectedDate").value);
+  const ids = ["sumCredit","sumGiftCard","sumDiscComp","sumExpCash","sumSSP","sumUSD","sumRate",
+               "posExcess","posShortage","posSSP","posUSD","posNotes"];
+  ids.forEach(id => {
+    const el = $(id); if (!el) return;
+    el.disabled = !editable;
+    if (editable) el.classList.remove("opacity-60","cursor-not-allowed");
+    else el.classList.add("opacity-60","cursor-not-allowed");
+  });
+}
+
+/* ---------- DAY NOTES ---------- */
+function loadDayNotes(date) { return loadJSON(notesKey(date), "") || ""; }
+function saveDayNotes() {
+  const date = $("selectedDate").value;
+  saveJSON(notesKey(date), $("dayNotes").value || "");
+  $("pDayNotes").textContent = $("dayNotes").value || "—";
+  showSaveStatus("Notes saved");
+}
+
+/* ---------- CALCULATIONS ---------- */
+function calc(it) {
+  const opening  = Number(it.opening) || 0;
+  const added    = Number(it.added)   || 0;
+  const sold     = Number(it.sold)    || 0;
+  const price    = Number(it.price)   || 0;
+  const transfer = Number(it.transfer_to_tots) || 0;
+  const total    = opening + added;
+  const amount   = sold * price;
+  const closing  = total - sold - transfer;
+  return { opening, added, sold, price, transfer, total, amount, closing };
+}
+
+function sortItems(items) {
+  return items.slice().sort((a, b) => {
+    const ca = CATEGORIES.findIndex(c => c.name === a.category);
+    const cb = CATEGORIES.findIndex(c => c.name === b.category);
+    if (ca !== cb) return ca - cb;
+    const na = parseInt((a.item_code||"").replace(/\D/g,""), 10) || 0;
+    const nb = parseInt((b.item_code||"").replace(/\D/g,""), 10) || 0;
+    if (na !== nb) return na - nb;
+    return (a.item_code||"").localeCompare(b.item_code||"");
+  });
+}
+
+/* ---------- RENDER ---------- */
+function render() {
+  const tbody = $("tableBody");
+  tbody.replaceChildren();
+
+  const q = ($("searchInput").value || "").toLowerCase();
+  const filtered = currentItems.filter(it => {
+    const mCat = currentCategory === "All" || it.category === currentCategory;
+    const mQ   = !q || (it.description||"").toLowerCase().includes(q) || (it.item_code||"").toLowerCase().includes(q);
+    return mCat && mQ;
+  });
+
+  $("emptyState").classList.toggle("hidden", filtered.length > 0);
+  $("clearSearchBtn").classList.toggle("hidden", !q);
+
+  const admin  = canEditItems();
+  const stock  = canEditStock();
+  const locked = isDayApproved($("selectedDate").value);
+
+  filtered.forEach((it, idx) => {
+    const c   = calc(it);
+    const low = c.closing <= (Number(it.min_stock) || 5) && c.closing >= 0;
+    const neg = c.closing < 0;
+
+    const tr = document.createElement("tr");
+    tr.className = "hover:bg-slate-50";
+    if (neg) tr.classList.add("row-neg");
+    else if (low) tr.classList.add("row-low");
+    tr.dataset.code = it.item_code;
+
+    // Inline editable cell
+    const ec = (field, val, opts = {}) => {
+      const editableBase = opts.editable !== undefined ? opts.editable : admin;
+      const editable = editableBase && !locked;
+      const type     = opts.type || "number";
+      if (!editable) {
+        return `<td class="p-2 ${opts.align||'text-center'} ${opts.cls||''}">${val}</td>`;
+      }
+      return `<td class="p-1 ${opts.align||'text-center'}">
+        <input type="${type}" data-field="${field}" data-code="${it.item_code}" value="${val}"
+          ${type === "number" ? 'min="0" step="any" inputmode="decimal"' : ''}
+          autocomplete="off"
+          class="cell-input ${opts.cls||''}">
+      </td>`;
+    };
+
+    tr.innerHTML = `
+      <td class="p-3 text-center text-slate-400 font-mono">${idx + 1}</td>
+      <td class="p-3 font-mono font-bold text-slate-600">${it.item_code}</td>
+      <td class="p-3 font-bold text-slate-800">${it.description}</td>
+      <td class="p-3 text-slate-600">${it.category}</td>
+      <td class="p-3 text-center">${it.unit}</td>
+      ${ec("opening", c.opening, { editable: admin })}
+      ${ec("added",   c.added,   { editable: stock, cls: "text-emerald-600" })}
+      <td class="p-3 text-center bg-slate-50 font-bold" data-cell="total">${c.total}</td>
+      ${ec("sold",    c.sold,    { editable: stock, cls: "text-amber-600 font-bold" })}
+      ${ec("price",   c.price.toFixed(2), { editable: admin, align: "text-right" })}
+      <td class="p-3 text-right bg-slate-50 font-mono text-emerald-600 font-bold" data-cell="amount">$${c.amount.toFixed(2)}</td>
+      ${ec("transfer_to_tots", c.transfer, { editable: stock, cls: "text-purple-600" })}
+      <td class="p-3 text-center bg-slate-50 font-extrabold" data-cell="closing" title="${neg ? 'Negative closing — check values' : ''}">${neg ? '⚠ ' : ''}${c.closing}</td>
+      ${ec("comments", it.comments || "", { editable: stock, type: "text", align: "text-left", cls: "text-slate-600 max-w-[150px]" })}
+      <td class="p-3 text-center no-print">
+        <button type="button" class="edit-item-btn bg-amber-100 hover:bg-amber-200 text-amber-800 px-2 py-1 rounded text-[10px] font-bold"
+                data-code="${it.item_code}">
+          <i class="fa-solid fa-pen mr-1"></i>${admin ? 'Edit' : stock ? 'Log' : 'View'}
+        </button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+
+  updateKPIs();
+  updateSummaryCalc();
+  applySummaryPermissions();
+}
+
+function updateKPIs() {
+  let sold = 0, revenue = 0, transfer = 0, low = 0;
+  currentItems.forEach(it => {
+    const c = calc(it);
+    sold     += c.sold;
+    revenue  += c.amount;
+    transfer += c.transfer;
+    if (c.closing <= (Number(it.min_stock) || 5) && c.closing >= 0) low++;
+  });
+  $("kpiItems").textContent    = currentItems.length;
+  $("kpiSold").textContent     = sold;
+  $("kpiRevenue").textContent  = "$" + revenue.toFixed(2);
+  $("kpiTransfer").textContent = transfer;
+  $("kpiLowStock").textContent = low;
+}
+
+/* ---------- SUMMARY CALC ---------- */
+function updateSummaryCalc() {
+  let total = 0;
+  currentItems.forEach(it => total += (Number(it.sold)||0) * (Number(it.price)||0));
+  $("sumTotalSales").value = total.toFixed(2);
+
+  const credit   = Number($("sumCredit").value)||0;
+  const gift     = Number($("sumGiftCard").value)||0;
+  const disc     = Number($("sumDiscComp").value)||0;
+  const expCash  = Number($("sumExpCash").value)||0;
+  const ssp      = Number($("sumSSP").value)||0;
+  const usd      = Number($("sumUSD").value)||0;
+  const rate     = Number($("sumRate").value)||4500;
+
+  const sspUsd    = rate > 0 ? ssp / rate : 0;
+  const collected = credit + gift + disc + expCash + sspUsd + usd;
+  const diff      = collected - total;
+
+  const badge = $("summaryBalanceBadge");
+  if (Math.abs(diff) < 0.01) {
+    badge.textContent = "BALANCED";
+    badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800";
+  } else if (diff > 0) {
+    badge.textContent = `EXCESS +$${diff.toFixed(2)}`;
+    badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800";
+  } else {
+    badge.textContent = `SHORT -$${Math.abs(diff).toFixed(2)}`;
+    badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800";
+  }
+
+  $("pSumTotal").textContent = total.toFixed(2);
+  $("pSumCredit").textContent = credit.toFixed(2);
+  $("pSumGift").textContent   = gift.toFixed(2);
+  $("pSumDisc").textContent   = disc.toFixed(2);
+  $("pSumExp").textContent    = expCash.toFixed(2);
+  $("pSumSsp").textContent    = ssp.toFixed(2);
+  $("pSumUsd").textContent    = usd.toFixed(2);
+  $("pSumRate").textContent   = rate;
+
+  const excess   = Number($("posExcess").value)||0;
+  const shortage = Number($("posShortage").value)||0;
+  const posSsp   = Number($("posSSP").value)||0;
+  const posUsd   = Number($("posUSD").value)||0;
+  $("pPosExcess").textContent = excess.toFixed(2);
+  $("pPosShort").textContent  = shortage.toFixed(2);
+  $("pPosSsp").textContent    = posSsp.toFixed(2);
+  $("pPosUsd").textContent    = posUsd.toFixed(2);
+  $("pPosNotes").textContent  = $("posNotes").value || "—";
+
+  $("posSignedBy").textContent = currentUser ? currentUser.name : "—";
+}
+
+/* ---------- INLINE EDIT ---------- */
+function handleInlineChange(e) {
+  const inp = e.target;
+  if (!inp || !inp.dataset || !inp.dataset.field) return;
+
+  const field = inp.dataset.field;
+  const code  = inp.dataset.code;
+  const item  = currentItems.find(i => i.item_code === code);
+  if (!item) return;
+
+  if (isDayApproved($("selectedDate").value)) {
+    showSaveStatus("Day is approved — locked");
+    render();
+    return;
+  }
+
+  const admin = canEditItems();
+  const stock = canEditStock();
+  const editableFields = admin
+    ? ["opening","added","sold","price","transfer_to_tots","comments"]
+    : stock
+      ? ["added","sold","transfer_to_tots","comments"]
+      : [];
+
+  if (!editableFields.includes(field)) {
+    if (field === "price") inp.value = (Number(item.price) || 0).toFixed(2);
+    else inp.value = item[field] ?? "";
+    showSaveStatus("Not allowed for your role");
+    return;
+  }
+
+  const oldVal = item[field];
+  let val = inp.value;
+  if (field !== "comments") {
+    val = Number(val);
+    if (isNaN(val) || val < 0) { inp.value = item[field]; return; }
+  } else {
+    val = String(val).slice(0, 300);
+  }
+
+  // Skip if unchanged
+  if (String(oldVal) === String(val)) return;
+
+  item[field] = val;
+
+  // flash saved animation
+  inp.classList.add("saved");
+  setTimeout(() => inp.classList.remove("saved"), 650);
+
+  // register undo
+  lastUndo = { code, field, oldVal };
+  showUndo(`Changed ${field} of ${code}`);
+
+  saveDay(currentItems);
+
+  // Update row only
+  const tr = inp.closest("tr");
+  const c  = calc(item);
+  if (tr) {
+    tr.querySelector('[data-cell="total"]').textContent   = c.total;
+    tr.querySelector('[data-cell="amount"]').textContent  = "$" + c.amount.toFixed(2);
+    const closingCell = tr.querySelector('[data-cell="closing"]');
+    const neg = c.closing < 0;
+    const low = c.closing <= (Number(item.min_stock) || 5) && !neg;
+    closingCell.textContent = (neg ? '⚠ ' : '') + c.closing;
+    closingCell.className = "p-3 text-center bg-slate-50 font-extrabold";
+    if (neg) {
+      tr.classList.add("row-neg");
+      closingCell.title = "Negative closing — check values";
+    } else {
+      tr.classList.remove("row-neg");
+      closingCell.title = "";
+      if (low) tr.classList.add("row-low"); else tr.classList.remove("row-low");
+    }
+  }
+  updateKPIs();
+  updateSummaryCalc();
+}
+
+/* ---------- UNDO ---------- */
+function showUndo(text) {
+  $("undoText").textContent = text;
+  $("undoToast").classList.remove("hide");
+  clearTimeout(undoTimeout);
+  undoTimeout = setTimeout(() => {
+    $("undoToast").classList.add("hide");
+    lastUndo = null;
+  }, 5000);
+}
+function undoLast() {
+  if (!lastUndo) return;
+  const { code, field, oldVal } = lastUndo;
+  const item = currentItems.find(i => i.item_code === code);
+  if (!item) return;
+  item[field] = oldVal;
+  saveDay(currentItems);
+  render();
+  $("undoToast").classList.add("hide");
+  lastUndo = null;
+  showSaveStatus("Undone");
+}
+
+/* ---------- MODAL HELPERS ---------- */
+function showModal(id) { const m = $(id); m.classList.remove("hidden"); m.classList.add("flex"); }
+function closeModal(id) { const m = $(id); m.classList.add("hidden"); m.classList.remove("flex"); }
+
+function nextItemCode(category) {
+  const cat = CATEGORIES.find(c => c.name === category) || CATEGORIES[0];
+  const nums = currentItems
+    .filter(i => (i.item_code||"").startsWith(cat.prefix))
+    .map(i => parseInt(i.item_code.slice(cat.prefix.length), 10))
+    .filter(n => !isNaN(n));
+  const max = nums.length ? Math.max(...nums) : 0;
+  return cat.prefix + String(max + 1).padStart(3, "0");
+}
+
+function openItemModal(code = null) {
+  editingCode = code;
+  const admin = canEditItems();
+  const stock = canEditStock();
+  const locked = isDayApproved($("selectedDate").value);
+
+  if (!admin && !stock) {
+    alert("Managers have view-only access. Please contact Admin or Cashier.");
+    return;
+  }
+
+  if (code) {
+    const it = currentItems.find(i => i.item_code === code);
+    if (!it) { alert("Item not found"); return; }
+
+    $("modalTitle").textContent = admin ? "Edit: " + it.description : "Log Stock: " + it.description;
+    $("itemId").value         = it.item_code;
+    $("itemId").readOnly      = true;
+    $("itemDescription").value = it.description;
+    $("itemCategory").value   = it.category;
+    $("itemUnit").value       = it.unit;
+    $("itemOpening").value    = it.opening;
+    $("itemAdded").value      = it.added;
+    $("itemSold").value       = it.sold;
+    $("itemPrice").value      = it.price;
+    $("itemTransfer").value   = it.transfer_to_tots;
+    $("itemMinStock").value   = it.min_stock ?? 5;
+    $("itemComments").value   = it.comments || "";
+    $("deleteItemBtn").classList.toggle("hidden", !admin);
+
+    $("itemDescription").readOnly = !admin;
+    $("itemCategory").disabled    = !admin;
+    $("itemUnit").readOnly        = !admin;
+    $("itemOpening").readOnly     = !admin || locked;
+    $("itemPrice").readOnly       = !admin || locked;
+    $("itemMinStock").readOnly    = !admin;
+    $("itemAdded").readOnly       = !stock || locked;
+    $("itemSold").readOnly        = !stock || locked;
+    $("itemTransfer").readOnly    = !stock || locked;
+    $("itemComments").readOnly    = !stock || locked;
+  } else {
+    if (!admin) { alert("Only Administrators can create new items."); return; }
+    $("modalTitle").textContent = "Add New Item";
+    $("itemCategory").value = CATEGORIES[0].name;
+    $("itemId").value        = nextItemCode(CATEGORIES[0].name);
+    $("itemId").readOnly     = true;
+    $("itemDescription").value = "";
+    $("itemUnit").value      = "Btl";
+    $("itemOpening").value   = 0;
+    $("itemAdded").value     = 0;
+    $("itemSold").value      = 0;
+    $("itemPrice").value     = 0;
+    $("itemTransfer").value  = 0;
+    $("itemMinStock").value  = 5;
+    $("itemComments").value  = "";
+    $("deleteItemBtn").classList.add("hidden");
+
+    ["itemDescription","itemUnit","itemOpening","itemAdded","itemSold","itemPrice","itemTransfer","itemMinStock","itemComments"]
+      .forEach(id => $(id).readOnly = false);
+    $("itemCategory").disabled = false;
+  }
+  showModal("itemModal");
+}
+
+function saveItemForm(e) {
+  e.preventDefault();
+  const admin = canEditItems();
+  const stock = canEditStock();
+  const locked = isDayApproved($("selectedDate").value);
+
+  if (locked) { alert("This day is approved and locked."); return; }
+  if (!admin && !stock) { alert("You don't have permission to modify stock."); return; }
+
+  const code     = $("itemId").value.trim();
+  const isNew    = !editingCode;
+  const existing = isNew ? null : currentItems.find(i => i.item_code === editingCode);
+
+  if (!code) { alert("Item ID is required"); return; }
+  if (isNew && !admin) { alert("Only Admins can create new items."); return; }
+  if (!isNew && !existing) { alert("Item not found — please refresh."); return; }
+
+  const description = admin ? $("itemDescription").value.trim() : existing.description;
+  const category    = admin ? $("itemCategory").value          : existing.category;
+  const unit        = admin ? $("itemUnit").value.trim()       : existing.unit;
+  const opening     = admin ? Number($("itemOpening").value)||0 : Number(existing.opening)||0;
+  const price       = admin ? Number($("itemPrice").value)||0   : Number(existing.price)||0;
+  const minStock    = admin ? Number($("itemMinStock").value)||5: (existing.min_stock ?? 5);
+  const added       = stock ? Number($("itemAdded").value)||0   : Number(existing?.added)||0;
+  const sold        = stock ? Number($("itemSold").value)||0    : Number(existing?.sold)||0;
+  const transfer    = stock ? Number($("itemTransfer").value)||0: Number(existing?.transfer_to_tots)||0;
+  const comments    = stock ? $("itemComments").value.trim()    : (existing?.comments || "");
+
+  if (!description) { alert("Description required"); return; }
+  if (!unit)        { alert("Unit required"); return; }
+
+  const newItem = {
+    item_code: code, description, category, unit,
+    opening, added, sold, price,
+    transfer_to_tots: transfer, min_stock: minStock, comments
+  };
+
+  if (isNew) currentItems.push(newItem);
+  else currentItems[currentItems.findIndex(i => i.item_code === editingCode)] = newItem;
+
+  currentItems = sortItems(currentItems);
+  saveDay(currentItems);
+  closeModal("itemModal");
+  render();
+}
+
+function deleteItem() {
+  if (!canEditItems()) { alert("Only Admins can delete items."); return; }
+  if (isDayApproved($("selectedDate").value)) { alert("Day is approved & locked."); return; }
+  const code = $("itemId").value.trim();
+  if (!confirm("Permanently delete item " + code + "?")) return;
+  currentItems = currentItems.filter(i => i.item_code !== code);
+  saveDay(currentItems);
+  closeModal("itemModal");
+  render();
+}
+
+/* ---------- BULK ACTIONS ---------- */
+function doBulkAction(action) {
+  if (!canEditStock()) { alert("Only Cashier/Admin can bulk-edit stock."); return; }
+  if (isDayApproved($("selectedDate").value)) { alert("Day is approved & locked."); return; }
+  const map = { clearSold:"sold", clearAdded:"added", clearTransfer:"transfer_to_tots" };
+  const field = map[action];
+  if (!field) return;
+  if (!confirm(`Zero out "${field}" for ALL ${currentItems.length} items?\nThis cannot be undone except via Backup Restore.`)) return;
+  currentItems.forEach(it => { it[field] = 0; });
+  saveDay(currentItems);
+  render();
+  showSaveStatus(`Zeroed ${field}`);
+}
+
+/* ---------- NAVIGATION ---------- */
+function loadDate(date) {
+  $("selectedDate").value = date;
+  const data = loadDay(date);
+  currentItems = sortItems(data.items);
+  $("dayLabel").textContent = new Date(date + "T12:00:00")
+    .toLocaleDateString("en-US", { weekday:"long", year:"numeric", month:"short", day:"numeric" });
+  $("dayNotes").value = loadDayNotes(date);
+  $("pDayNotes").textContent = $("dayNotes").value || "—";
+  updateApprovalUI();
+  render();
+  loadSummaryIntoUI(date);
+  if (data._carried) {
+    showSaveStatus(`Carried forward ${data._carried} items`);
+  }
+}
+
+/* ---------- APPROVAL ---------- */
+function updateApprovalUI() {
+  const date = $("selectedDate").value;
+  const app = getApproval(date);
+  const badge = $("dayStatusBadge");
+  const approveBtn = $("approveBtn");
+  const reopenBtn  = $("reopenBtn");
+
+  if (app) {
+    badge.textContent = `✓ APPROVED — ${app.name || app.by}`;
+    badge.className = "text-xs font-bold px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-800";
+    approveBtn.classList.add("hidden");
+    reopenBtn.classList.toggle("hidden", !isAdmin());
+  } else {
+    badge.textContent = "PENDING";
+    badge.className = "text-xs font-bold px-3 py-1.5 rounded-full bg-amber-100 text-amber-800";
+    if (canApprove()) approveBtn.classList.remove("hidden");
+    else approveBtn.classList.add("hidden");
+    reopenBtn.classList.add("hidden");
+  }
+  $("printStatus").textContent = app ? `APPROVED (${app.name || app.by} @ ${new Date(app.at).toLocaleString()})` : "PENDING";
+}
+
+function approveDay() {
+  if (!canApprove()) { alert("Only Managers and Admins can approve."); return; }
+  const date = $("selectedDate").value;
+  if (isDayApproved(date)) { alert("This day is already approved."); return; }
+  if (!currentItems.length) { alert("Nothing to approve — no items on this date."); return; }
+  const total = currentItems.reduce((a,it)=>a+(Number(it.sold)||0)*(Number(it.price)||0), 0);
+  const msg = `Approve day ${date}?\n\nTotal Sales: $${total.toFixed(2)}\nItems: ${currentItems.length}\n\nOnce approved, the day is LOCKED — only Admins can re-open.`;
+  if (!confirm(msg)) return;
+  saveJSON(approvalKey(date), { by: currentUser.username, name: currentUser.name, at: new Date().toISOString() });
+  updateApprovalUI();
+  render();
+  showSaveStatus("Day approved ✓");
+}
+
+function reopenDay() {
+  if (!isAdmin()) return;
+  const date = $("selectedDate").value;
+  if (!isDayApproved(date)) return;
+  if (!confirm("Re-open this approved day? Cashiers will be able to edit again.")) return;
+  localStorage.removeItem(approvalKey(date));
+  updateApprovalUI();
+  render();
+  showSaveStatus("Day re-opened");
+}
+
+/* ---------- LOGIN ---------- */
+function handleLogin(e) {
+  e.preventDefault();
+  const uname = $("loginUser").value.trim();
+  const pass  = $("loginPass").value;
+  const users = ensureUsers();
+  const user  = users.find(u =>
+    u.username.toLowerCase() === uname.toLowerCase() && u.password === pass
+  );
+  const errEl = $("loginError");
+
+  if (!user) {
+    errEl.textContent = "Invalid credentials";
+    errEl.classList.remove("hidden");
+    return;
+  }
+  if (user.disabled) {
+    errEl.textContent = "This account has been disabled. Contact admin.";
+    errEl.classList.remove("hidden");
+    return;
+  }
+
+  currentUser = { username: user.username, name: user.name, role: user.role };
+  saveJSON(SESSION_KEY, currentUser);
+  errEl.classList.add("hidden");
+  closeModal("loginModal");
+
+  applyRoleVisibility();
+  loadDate(today());
+  resetIdleTimer();
+}
+
+function applyRoleVisibility() {
+  if (!currentUser) return;
+  const role = currentUser.role;
+
+  // Dynamic header title: role badge + full name pill
+  const badge = $("headerRoleBadge");
+  const pill  = $("headerUserPill");
+  badge.textContent = role.toUpperCase();
+  badge.className = "text-xs px-2.5 py-0.5 rounded-full font-bold " + (
+    role === "Admin"   ? "bg-rose-600 text-white" :
+    role === "Manager" ? "bg-blue-600 text-white" :
+                         "bg-emerald-600 text-white"
+  );
+  pill.textContent = `— ${currentUser.name}`;
+  pill.classList.remove("hidden");
+
+  $("displayUserName").textContent = `${currentUser.name} (${role})`;
+
+  const show = (id, on) => { const el = $(id); if (el) el.classList.toggle("hidden", !on); };
+  show("usersBtn",       canManageUsers());
+  show("newItemBtn",     canEditItems());
+  show("approveBtn",     canApprove());
+  show("carryForwardBtn",canCarryForward());
+  show("restoreBtn",     canBackupRestore());
+  show("templateBtn",    canUpload());
+  show("uploadBtn",      canUpload());
+  show("exportAllBtn",   canBackupRestore());
+}
+
+/* ---------- STATUS ---------- */
+function showSaveStatus(msg) {
+  const s = $("saveStatus");
+  if (!s) return;
+  s.innerHTML = '<i class="fa-solid fa-cloud-arrow-up mr-1"></i>' + msg;
+  s.classList.remove("opacity-0");
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => s.classList.add("opacity-0"), 2000);
+}
+
+/* ---------- IDLE TIMER ---------- */
+let idleTimer = null;
+function resetIdleTimer() {
+  clearTimeout(idleTimer);
+  $("idleWarn").classList.add("hidden");
+  idleTimer = setTimeout(() => {
+    $("idleWarn").classList.remove("hidden");
+  }, 8 * 60 * 60 * 1000);
+}
+
+/* ============================================================
+   USER MANAGEMENT
+   ============================================================ */
+function openUsersModal() {
+  if (!canManageUsers()) return;
+  renderUserList();
+  showModal("userModal");
+}
+
+function renderUserList() {
+  const users = ensureUsers();
+  const box = $("userList");
+  box.replaceChildren();
+  users.forEach(u => {
+    const isSelf = currentUser && currentUser.username === u.username;
+    const div = document.createElement("div");
+    div.className = "flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg p-3";
+    const roleCls = u.role === "Admin" ? "role-admin" : u.role === "Manager" ? "role-manager" : "role-cashier";
+    div.innerHTML = `
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <b class="font-mono text-xs">${u.username}</b>
+          <span class="role-badge ${roleCls}">${u.role}</span>
+          ${u.disabled ? '<span class="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full">DISABLED</span>' : ''}
+          ${isSelf ? '<span class="text-[10px] font-bold text-blue-600">(you)</span>' : ''}
+        </div>
+        <div class="text-xs text-slate-600">${u.name}</div>
+      </div>
+      <div class="flex gap-2">
+        <button type="button" class="edit-user-btn bg-amber-100 hover:bg-amber-200 text-amber-800 px-3 py-1.5 rounded text-xs font-bold" data-username="${u.username}">
+          <i class="fa-solid fa-pen mr-1"></i>Edit
+        </button>
+      </div>
+    `;
+    box.appendChild(div);
+  });
+
+  box.querySelectorAll(".edit-user-btn").forEach(btn => {
+    btn.onclick = () => {
+      const u = ensureUsers().find(x => x.username === btn.dataset.username);
+      if (u) openEditUser(u);
+    };
+  });
+}
+
+function createUser(e) {
+  e.preventDefault();
+  if (!canManageUsers()) return;
+  const username = $("cuUsername").value.trim().toLowerCase();
+  const name = $("cuName").value.trim();
+  const password = $("cuPassword").value;
+  const role = $("cuRole").value;
+
+  if (!/^[a-z0-9._-]{3,30}$/.test(username)) { alert("Username must be 3-30 chars, letters/numbers/._-"); return; }
+  const users = ensureUsers();
+  if (users.some(u => u.username.toLowerCase() === username)) { alert("Username already exists."); return; }
+  users.push({ username, password, name, role, disabled:false, createdAt:new Date().toISOString() });
+  saveJSON(USERS_KEY, users);
+  $("createUserForm").reset();
+  renderUserList();
+  showSaveStatus(`User "${username}" created`);
+}
+
+function openEditUser(u) {
+  $("euUsername").value = u.username;
+  $("euUsernameDisplay").value = u.username;
+  $("euName").value = u.name;
+  $("euRole").value = u.role;
+  $("euPassword").value = "";
+  $("euDisabled").checked = !!u.disabled;
+  const self = currentUser && currentUser.username === u.username;
+  $("deleteUserBtn").classList.toggle("hidden", self);
+  showModal("editUserModal");
+}
+
+function saveUserEdit(e) {
+  e.preventDefault();
+  if (!canManageUsers()) return;
+  const username = $("euUsername").value;
+  const users = ensureUsers();
+  const idx = users.findIndex(u => u.username === username);
+  if (idx < 0) { alert("User not found"); return; }
+
+  const self = currentUser && currentUser.username === username;
+  const newRole = $("euRole").value;
+
+  if (users[idx].role === "Admin" && newRole !== "Admin") {
+    const adminCount = users.filter(u => u.role === "Admin" && !u.disabled).length;
+    if (adminCount <= 1) { alert("Cannot demote the last Admin."); return; }
+  }
+  if (self && newRole !== "Admin") {
+    if (!confirm("You're changing your own role. You'll lose admin access after saving. Continue?")) return;
+  }
+
+  users[idx].name = $("euName").value.trim();
+  users[idx].role = newRole;
+  users[idx].disabled = $("euDisabled").checked;
+  const pwd = $("euPassword").value;
+  if (pwd) {
+    if (pwd.length < 6) { alert("Password must be 6+ chars."); return; }
+    users[idx].password = pwd;
+  }
+  saveJSON(USERS_KEY, users);
+
+  if (self) {
+    currentUser.name = users[idx].name;
+    currentUser.role = users[idx].role;
+    saveJSON(SESSION_KEY, currentUser);
+    applyRoleVisibility();
+  }
+
+  closeModal("editUserModal");
+  renderUserList();
+  loadDate($("selectedDate").value);
+  showSaveStatus("User updated");
+}
+
+function deleteUser() {
+  if (!canManageUsers()) return;
+  const username = $("euUsername").value;
+  const users = ensureUsers();
+  if (username === currentUser.username) { alert("You cannot delete yourself."); return; }
+  const target = users.find(u => u.username === username);
+  if (!target) return;
+  if (target.role === "Admin" && users.filter(u => u.role === "Admin" && !u.disabled).length <= 1) {
+    alert("Cannot delete the last Admin."); return;
+  }
+  if (!confirm(`Permanently delete user "${username}"?`)) return;
+  const next = users.filter(u => u.username !== username);
+  saveJSON(USERS_KEY, next);
+  closeModal("editUserModal");
+  renderUserList();
+  showSaveStatus(`User "${username}" deleted`);
+}
+
+/* ============================================================
+   BACKUP / RESTORE / TEMPLATE / UPLOAD
+   ============================================================ */
+function backupCurrentDay() {
+  const date = $("selectedDate").value;
+  const payload = {
+    system: "UNHOUSE BAR", version: 2,
+    exported_at: new Date().toISOString(),
+    exported_by: currentUser ? currentUser.username : "unknown",
+    date,
+    items: currentItems,
+    summary: loadSummary(date),
+    approval: getApproval(date),
+    day_notes: loadDayNotes(date)
+  };
+  downloadJSON(payload, `UNHOUSE_BAR_backup_${date}.json`);
+  showSaveStatus("Backup downloaded");
+}
+
+function exportAllDays() {
+  if (!canBackupRestore()) { alert("Admin only."); return; }
+  const data = { system:"UNHOUSE BAR", version:2, exported_at:new Date().toISOString(), days: {} };
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith(PREFIX + "daily_")) {
+      const date = k.slice((PREFIX + "daily_").length);
+      const dayData = loadJSON(k);
+      data.days[date] = {
+        items: dayData.items || [],
+        summary: loadJSON(summaryKey(date)) || defaultSummary(),
+        approval: loadJSON(approvalKey(date)),
+        day_notes: loadJSON(notesKey(date)) || ""
+      };
+    }
+  }
+  downloadJSON(data, `UNHOUSE_BAR_ALL_${today()}.json`);
+  showSaveStatus("All-days backup downloaded");
+}
+
+function downloadJSON(obj, filename) {
+  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement("a");
+  a.href = url; a.download = filename;
+  a.click(); URL.revokeObjectURL(url);
+}
+
+function handleRestoreFile(file) {
+  if (!file) return;
+  if (!canBackupRestore()) { alert("Admin only."); return; }
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (!data || !data.items || !data.date) throw new Error("Invalid backup file");
+      const targetDate = data.date;
+      if (!confirm(`Restore backup for ${targetDate}?\nThis will overwrite current data for that date.`)) return;
+
+      saveJSON(dailyKey(targetDate), { date: targetDate, items: data.items });
+      if (data.summary) saveJSON(summaryKey(targetDate), { ...defaultSummary(), ...data.summary });
+      if (data.approval) saveJSON(approvalKey(targetDate), data.approval);
+      if (data.day_notes) saveJSON(notesKey(targetDate), data.day_notes);
+
+      loadDate(targetDate);
+      showImportResult("Restore Complete",
+        `<p>Restored <b>${data.items.length}</b> item(s) and summary for <b>${targetDate}</b>.</p>`);
+      showSaveStatus("Restored " + targetDate);
+    } catch (err) {
+      showImportResult("Restore Failed", `<p class="text-rose-600 font-semibold">${err.message}</p>`);
+    }
+  };
+  reader.readAsText(file);
+}
+
+/* ---------- TEMPLATE ---------- */
+function downloadTemplate() {
+  if (!canUpload()) { alert("Admin only."); return; }
+  if (typeof XLSX === "undefined") { alert("Excel library not loaded."); return; }
+  const date = $("selectedDate").value;
+  const headers = ["Item ID","Description","Category","Unit","Opening","Added","Sold","To Tots","Price","Comments"];
+  const rows = currentItems.map(it => [
+    it.item_code, it.description, it.category, it.unit,
+    it.opening, it.added, it.sold, it.transfer_to_tots || 0, it.price, it.comments || ""
+  ]);
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  ws["!cols"] = [
+    { wch: 10 }, { wch: 32 }, { wch: 30 }, { wch: 8 }, { wch: 10 },
+    { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 30 }
+  ];
+
+  const s = loadSummary(date);
+  const sum = [
+    ["SUMMARY NOTES",""],
+    ["Total Sales", currentItems.reduce((a,it)=>a+(Number(it.sold)||0)*(Number(it.price)||0), 0).toFixed(2)],
+    ["Credit", s.credit], ["Gift Card", s.gift_card], ["Disc/Comp", s.disc_comp],
+    ["Exp. Cash", s.exp_cash], ["SSP", s.ssp], ["USD", s.usd], ["Exchange Rate", s.rate],
+    [],
+    ["POS REPORTS",""],
+    ["Excess", s.excess], ["Shortage", s.shortage], ["SSP", s.pos_ssp], ["USD", s.pos_usd],
+    ["Notes", s.pos_notes || ""],
+    [],
+    ["DAY NOTES", loadDayNotes(date)]
+  ];
+  const wsSum = XLSX.utils.aoa_to_sheet(sum);
+  wsSum["!cols"] = [{ wch: 24 }, { wch: 48 }];
+
+  const info = [
+    ["UNHOUSE BAR — DAILY ENTRY TEMPLATE"],
+    ["Date", date],
+    ["Generated", new Date().toLocaleString()],
+    ["Generated By", currentUser ? currentUser.name : "—"],
+    [],
+    ["HOW TO USE THIS TEMPLATE"],
+    ["1. Fill in: Opening, Added, Sold, To Tots, Comments (Price if Admin)."],
+    ["2. Do NOT change 'Item ID' — matching key on upload."],
+    ["3. Save as .xlsx and upload via the Upload button."],
+    ["4. Rows with empty Item ID are skipped. Existing rows are updated."],
+    ["5. Upload is Admin-only. Cashiers should enter data on screen."]
+  ];
+  const wsInfo = XLSX.utils.aoa_to_sheet(info);
+  wsInfo["!cols"] = [{ wch: 42 }, { wch: 30 }];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Items");
+  XLSX.utils.book_append_sheet(wb, wsSum, "Summary");
+  XLSX.utils.book_append_sheet(wb, wsInfo, "Instructions");
+  XLSX.writeFile(wb, `UNHOUSE_BAR_Template_${date}.xlsx`);
+  showSaveStatus("Template downloaded");
+}
+
+/* ---------- UPLOAD ---------- */
+function handleUploadFile(file) {
+  if (!file) return;
+  if (!canUpload()) { alert("Admin only."); return; }
+  if (isDayApproved($("selectedDate").value)) { alert("Day is approved & locked."); return; }
+  if (typeof XLSX === "undefined") { alert("Excel library not loaded."); return; }
+
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const wb   = XLSX.read(data, { type: "array" });
+      const sheetName = wb.SheetNames.find(n => /item/i.test(n)) || wb.SheetNames[0];
+      const ws        = wb.Sheets[sheetName];
+      const rows      = XLSX.utils.sheet_to_json(ws, { defval: "" });
+      if (!rows || !rows.length) { alert("No rows found in the uploaded file."); return; }
+
+      const firstRow = rows[0];
+      const hasId = Object.keys(firstRow).some(k => /item\s*id|item\s*code|^code$|^id$/i.test(k.trim()));
+      if (!hasId) { alert("Missing 'Item ID' column. Please use the downloaded template."); return; }
+
+      const updates = [];
+      rows.forEach(r => {
+        const get = (re) => {
+          const key = Object.keys(r).find(k => re.test(k.trim()));
+          return key ? r[key] : undefined;
+        };
+        const code = String(get(/item\s*id|item\s*code|^code$|^id$/i) || "").trim();
+        if (!code) return;
+        updates.push({
+          item_code: code,
+          description: String(get(/description|item|name/i) ?? "").trim(),
+          category: String(get(/category/i) ?? "").trim(),
+          unit: String(get(/unit|uom/i) ?? "").trim(),
+          opening: Number(get(/opening/i)) || 0,
+          added: Number(get(/added/i)) || 0,
+          sold: Number(get(/sold|issue/i)) || 0,
+          transfer_to_tots: Number(get(/to\s*tots|transfer/i)) || 0,
+          price: Number(get(/price/i)) || 0,
+          comments: String(get(/comment/i) ?? "").trim()
+        });
+      });
+
+      if (!updates.length) { alert("No valid rows found."); return; }
+
+      let created = 0, updated = 0, skipped = 0;
+      const skippedList = [];
+
+      updates.forEach(u => {
+        const idx = currentItems.findIndex(i => i.item_code === u.item_code);
+        if (idx >= 0) {
+          const ex = currentItems[idx];
+          const merged = {
+            ...ex, ...u,
+            description: u.description || ex.description,
+            category: u.category || ex.category,
+            unit: u.unit || ex.unit,
+            price: u.price || ex.price
+          };
+          currentItems[idx] = merged;
+          updated++;
+        } else {
+          if (!u.description || !CATEGORIES.find(c => c.name === u.category)) {
+            skipped++; skippedList.push(u.item_code + " (missing description/category)");
+            return;
+          }
+          currentItems.push({
+            item_code: u.item_code, description: u.description, category: u.category,
+            unit: u.unit || "Btl", opening: u.opening, added: u.added, sold: u.sold,
+            price: u.price, transfer_to_tots: u.transfer_to_tots, min_stock: 5, comments: u.comments
+          });
+          created++;
+        }
+      });
+
+      // Try Summary sheet too (optional)
+      const sumName = wb.SheetNames.find(n => /summary/i.test(n));
+      if (sumName) {
+        const sRows = XLSX.utils.sheet_to_json(wb.Sheets[sumName], { header:1, defval:"" });
+        const map = {};
+        sRows.forEach(r => {
+          if (r && r[0] != null && String(r[0]).trim()) map[String(r[0]).trim().toLowerCase()] = r[1];
+        });
+        const cur = loadSummary($("selectedDate").value);
+        const pick = (k) => map[k] !== undefined && map[k] !== "" ? Number(map[k]) || cur[k] : cur[k];
+        cur.credit    = pick("credit");
+        cur.gift_card = pick("gift card");
+        cur.disc_comp = pick("disc/comp");
+        cur.exp_cash  = pick("exp. cash");
+        cur.ssp       = pick("ssp");
+        cur.usd       = pick("usd");
+        cur.rate      = pick("exchange rate") || cur.rate;
+        cur.excess    = pick("excess");
+        cur.shortage  = pick("shortage");
+        cur.pos_ssp   = pick("ssp");
+        cur.pos_usd   = pick("usd");
+        if (map["notes"] !== undefined) cur.pos_notes = String(map["notes"]);
+        saveJSON(summaryKey($("selectedDate").value), cur);
+        loadSummaryIntoUI($("selectedDate").value);
+      }
+
+      currentItems = sortItems(currentItems);
+      saveDay(currentItems);
+      render();
+
+      const summaryHtml =
+        `<p><b>Updated:</b> ${updated}</p>` +
+        `<p><b>Created:</b> ${created}</p>` +
+        `<p><b>Skipped:</b> ${skipped}</p>` +
+        (skippedList.length ? `<div class="bg-amber-50 border border-amber-200 rounded p-2"><b>Skipped items:</b><ul class="list-disc list-inside mt-1">${skippedList.slice(0, 20).map(s => `<li>${s}</li>`).join("")}</ul></div>` : "");
+
+      showImportResult("Upload Complete", summaryHtml);
+      showSaveStatus("Uploaded " + (updated + created) + " item(s)");
+    } catch (err) {
+      console.error(err);
+      showImportResult("Upload Failed", `<p class="text-rose-600 font-semibold">${err.message}</p>`);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function showImportResult(title, html) {
+  $("importTitle").textContent = title;
+  $("importBody").innerHTML = html;
+  showModal("importModal");
+}
+
+/* ---------- CSV ---------- */
+function exportCSV() {
+  const date = $("selectedDate").value;
+  const headers = ["#","Item ID","Description","Category","Unit","Opening","Added","Total","Sold","Price","Amount","To Tots","Closing","Comments"];
+  const rows = currentItems.map((it, idx) => {
+    const c = calc(it);
+    return [idx+1, it.item_code, it.description, it.category, it.unit,
+            c.opening, c.added, c.total, c.sold, c.price.toFixed(2),
+            c.amount.toFixed(2), c.transfer, c.closing, it.comments || ""];
+  });
+  const s = loadSummary(date);
+  const totalSales = currentItems.reduce((a, it) => a + (Number(it.sold)||0)*(Number(it.price)||0), 0);
+  const sspUsd = s.rate > 0 ? s.ssp / s.rate : 0;
+  rows.push([]);
+  rows.push(["SUMMARY NOTES"]);
+  rows.push(["Total Sales", totalSales.toFixed(2)]);
+  rows.push(["Credit", s.credit]);
+  rows.push(["Gift Card", s.gift_card]);
+  rows.push(["Disc/Comp", s.disc_comp]);
+  rows.push(["Exp. Cash", s.exp_cash]);
+  rows.push(["SSP", s.ssp]);
+  rows.push(["USD", s.usd]);
+  rows.push(["Exchange Rate", s.rate]);
+  rows.push(["SSP in USD", sspUsd.toFixed(2)]);
+  rows.push([]);
+  rows.push(["POS REPORTS"]);
+  rows.push(["Excess", s.excess]);
+  rows.push(["Shortage", s.shortage]);
+  rows.push(["SSP", s.pos_ssp]);
+  rows.push(["USD", s.pos_usd]);
+  rows.push(["Notes", (s.pos_notes||"").replace(/\n/g, " | ")]);
+  rows.push([]);
+  rows.push(["DAY NOTES", loadDayNotes(date)]);
+
+  const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url  = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = `UNHOUSE_BAR_${date}.csv`;
+  a.click(); URL.revokeObjectURL(url);
+}
+
+function printReport() {
+  $("printDate").textContent = $("selectedDate").value;
+  $("printUser").textContent = currentUser ? `${currentUser.name} (${currentUser.role})` : "--";
+  updateSummaryCalc();
+  updateApprovalUI();
+  window.print();
+}
+
+/* ---------- MULTI-DAY REPORT ---------- */
+function generateReport() {
+  const start = $("reportStart").value;
+  const end   = $("reportEnd").value;
+  if (!start || !end) { alert("Select both dates"); return; }
+  if (start > end)    { alert("Start must be before End"); return; }
+
+  let totalSold = 0, totalRev = 0, totalTransfer = 0, days = 0;
+  const byItem = {}, byDay = [];
+  let cur = start;
+  while (cur <= end) {
+    const d = loadJSON(dailyKey(cur));
+    const s = loadSummary(cur);
+    if (d && Array.isArray(d.items) && d.items.length) {
+      days++;
+      let dSold = 0, dRev = 0;
+      d.items.forEach(it => {
+        const c = calc(it);
+        dSold += c.sold; dRev += c.amount;
+        totalSold += c.sold; totalRev += c.amount; totalTransfer += c.transfer;
+        if (!byItem[it.item_code]) byItem[it.item_code] = { code: it.item_code, desc: it.description, qty: 0, rev: 0 };
+        byItem[it.item_code].qty += c.sold;
+        byItem[it.item_code].rev += c.amount;
+      });
+      byDay.push({ date: cur, sold: dSold, rev: dRev, cashUsd: s.usd, cashSsp: s.ssp, credit: s.credit, approved: isDayApproved(cur) });
+    }
+    cur = shiftDate(cur, 1);
+  }
+
+  if (!byDay.length) {
+    $("reportResult").innerHTML = '<p class="text-center py-6 text-slate-500">No data in range.</p>';
+    return;
+  }
+
+  let html = `<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+    <div class="bg-blue-50 p-3 rounded-lg"><div class="text-[10px] font-bold text-blue-800 uppercase">Days</div><div class="text-xl font-bold">${days}</div></div>
+    <div class="bg-emerald-50 p-3 rounded-lg"><div class="text-[10px] font-bold text-emerald-800 uppercase">Total Sold</div><div class="text-xl font-bold">${totalSold}</div></div>
+    <div class="bg-amber-50 p-3 rounded-lg"><div class="text-[10px] font-bold text-amber-800 uppercase">Revenue</div><div class="text-xl font-bold">$${totalRev.toFixed(2)}</div></div>
+    <div class="bg-purple-50 p-3 rounded-lg"><div class="text-[10px] font-bold text-purple-800 uppercase">To Tots</div><div class="text-xl font-bold">${totalTransfer}</div></div>
+  </div>`;
+
+  html += '<h4 class="font-bold text-slate-700 mb-2 mt-4">By Day</h4><table class="w-full border-collapse text-xs mb-4"><thead><tr class="bg-slate-100"><th class="border p-2 text-left">Date</th><th class="border p-2 text-center">Status</th><th class="border p-2 text-center">Sold</th><th class="border p-2 text-right">Revenue</th><th class="border p-2 text-right">USD</th><th class="border p-2 text-right">SSP</th></tr></thead><tbody>';
+  byDay.forEach(d => html += `<tr>
+    <td class="border p-2">${d.date}</td>
+    <td class="border p-2 text-center">${d.approved ? '<span class="text-emerald-700 font-bold">✓ Approved</span>' : '<span class="text-amber-700">Pending</span>'}</td>
+    <td class="border p-2 text-center">${d.sold}</td>
+    <td class="border p-2 text-right">$${d.rev.toFixed(2)}</td>
+    <td class="border p-2 text-right">${d.cashUsd}</td>
+    <td class="border p-2 text-right">${d.cashSsp}</td>
+  </tr>`);
+  html += '</tbody></table>';
+
+  html += '<h4 class="font-bold text-slate-700 mb-2 mt-4">By Item (Top 20)</h4><table class="w-full border-collapse text-xs"><thead><tr class="bg-slate-100"><th class="border p-2 text-left">Item</th><th class="border p-2 text-left">Description</th><th class="border p-2 text-center">Qty Sold</th><th class="border p-2 text-right">Revenue</th></tr></thead><tbody>';
+  Object.values(byItem).sort((a,b) => b.rev - a.rev).slice(0, 20).forEach(it => {
+    html += `<tr><td class="border p-2 font-mono">${it.code}</td><td class="border p-2">${it.desc}</td><td class="border p-2 text-center">${it.qty}</td><td class="border p-2 text-right">$${it.rev.toFixed(2)}</td></tr>`;
+  });
+  html += '</tbody></table>';
+
+  $("reportResult").innerHTML = html;
+}
+
+/* ---------- CARRY FORWARD ---------- */
+function manualCarryForward() {
+  if (!canCarryForward()) { alert("Admins only."); return; }
+  const date = $("selectedDate").value;
+  const prev = shiftDate(date, -1);
+  const prevData = loadJSON(dailyKey(prev));
+  if (!prevData || !prevData.items || !prevData.items.length) {
+    alert("No data in previous day (" + prev + ")"); return;
+  }
+  const existing = new Set(currentItems.map(i => i.item_code));
+  const missing  = prevData.items.filter(i => !existing.has(i.item_code));
+  if (!missing.length) { alert("All items already present."); return; }
+  if (!confirm(`Carry forward ${missing.length} missing item(s) from ${prev}?`)) return;
+
+  missing.forEach(it => {
+    const closing = (Number(it.opening)||0) + (Number(it.added)||0) - (Number(it.sold)||0) - (Number(it.transfer_to_tots)||0);
+    currentItems.push({ ...it, opening: Math.max(0, closing), added: 0, sold: 0, transfer_to_tots: 0 });
+  });
+  currentItems = sortItems(currentItems);
+  saveDay(currentItems);
+  render();
+  alert("Carried forward " + missing.length + " item(s).");
+}
+
+/* ---------- BOOT ---------- */
+document.addEventListener("DOMContentLoaded", () => {
+  ensureUsers();
+  $("selectedDate").value = today();
+
+  const saved = loadJSON(SESSION_KEY);
+  if (saved && saved.username) {
+    const u = ensureUsers().find(x => x.username === saved.username);
+    if (u && !u.disabled) {
+      currentUser = { username: u.username, name: u.name, role: u.role };
+      $("loginModal").classList.add("hidden");
+      applyRoleVisibility();
+      loadDate(today());
+      resetIdleTimer();
+    } else {
+      localStorage.removeItem(SESSION_KEY);
+    }
+  }
+
+  // Core bindings
+  $("loginForm").addEventListener("submit", handleLogin);
+  $("logoutBtn").addEventListener("click", () => { localStorage.removeItem(SESSION_KEY); location.reload(); });
+  $("prevDateBtn").addEventListener("click", () => loadDate(shiftDate($("selectedDate").value, -1)));
+  $("nextDateBtn").addEventListener("click", () => loadDate(shiftDate($("selectedDate").value, 1)));
+  $("todayBtn").addEventListener("click", () => loadDate(today()));
+  $("selectedDate").addEventListener("change", e => loadDate(e.target.value));
+  $("newItemBtn").addEventListener("click", () => openItemModal());
+  $("exportBtn").addEventListener("click", exportCSV);
+  $("printBtn").addEventListener("click", printReport);
+  $("reportBtn").addEventListener("click", () => {
+    showModal("reportModal");
+    $("reportStart").value = shiftDate(today(), -7);
+    $("reportEnd").value   = today();
+  });
+  $("carryForwardBtn").addEventListener("click", manualCarryForward);
+  $("approveBtn").addEventListener("click", approveDay);
+  $("reopenBtn").addEventListener("click", reopenDay);
+  $("usersBtn").addEventListener("click", openUsersModal);
+
+  // Backup / Restore / Template / Upload
+  $("backupBtn").addEventListener("click", backupCurrentDay);
+  $("restoreBtn").addEventListener("click", () => $("fileRestoreInput").click());
+  $("templateBtn").addEventListener("click", downloadTemplate);
+  $("uploadBtn").addEventListener("click", () => $("fileUploadInput").click());
+  $("exportAllBtn").addEventListener("click", exportAllDays);
+
+  $("fileRestoreInput").addEventListener("change", e => {
+    if (e.target.files[0]) { handleRestoreFile(e.target.files[0]); e.target.value = ""; }
+  });
+  $("fileUploadInput").addEventListener("change", e => {
+    if (e.target.files[0]) { handleUploadFile(e.target.files[0]); e.target.value = ""; }
+  });
+
+  // Summary + POS fields
+  ["sumCredit","sumGiftCard","sumDiscComp","sumExpCash","sumSSP","sumUSD","sumRate",
+   "posExcess","posShortage","posSSP","posUSD","posNotes"].forEach(id => {
+    const el = $(id);
+    if (el) el.addEventListener("input", () => {
+      if (canEditSummary() && !isDayApproved($("selectedDate").value)) saveSummary();
+    });
+  });
+
+  // Day notes
+  $("dayNotes").addEventListener("input", () => {
+    saveDayNotes();
+  });
+
+  // Bulk actions
+  $("bulkAction").addEventListener("change", e => {
+    const val = e.target.value;
+    if (val) { doBulkAction(val); e.target.value = ""; }
+  });
+
+  // Search clear button
+  $("clearSearchBtn").addEventListener("click", () => {
+    $("searchInput").value = "";
+    render();
+  });
+
+  // Undo
+  $("undoBtn").addEventListener("click", undoLast);
+
+  // Modal
+  $("itemForm").addEventListener("submit", saveItemForm);
+  $("deleteItemBtn").addEventListener("click", deleteItem);
+  $("closeItemX").addEventListener("click", () => closeModal("itemModal"));
+  $("cancelItemBtn").addEventListener("click", () => closeModal("itemModal"));
+
+  $("closeReportX").addEventListener("click", () => closeModal("reportModal"));
+  $("generateReportBtn").addEventListener("click", generateReport);
+
+  $("closeImportX").addEventListener("click", () => closeModal("importModal"));
+  $("closeImportBtn").addEventListener("click", () => closeModal("importModal"));
+
+  // Users modal
+  $("closeUsersX").addEventListener("click", () => closeModal("userModal"));
+  $("createUserForm").addEventListener("submit", createUser);
+  $("editUserForm").addEventListener("submit", saveUserEdit);
+  $("closeEditUserX").addEventListener("click", () => closeModal("editUserModal"));
+  $("cancelEditUserBtn").addEventListener("click", () => closeModal("editUserModal"));
+  $("deleteUserBtn").addEventListener("click", deleteUser);
+
+  $("searchInput").addEventListener("input", render);
+
+  $("categoryFilter").addEventListener("click", e => {
+    const btn = e.target.closest("button[data-category]");
+    if (!btn) return;
+    currentCategory = btn.dataset.category;
+    document.querySelectorAll(".cat-btn").forEach(b => {
+      b.className = b === btn
+        ? "cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white"
+        : "cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700";
+    });
+    render();
+  });
+
+  // Table events
+  $("tableBody").addEventListener("change", handleInlineChange);
+  $("tableBody").addEventListener("click", e => {
+    const btn = e.target.closest(".edit-item-btn");
+    if (btn) openItemModal(btn.dataset.code);
+  });
+  $("tableBody").addEventListener("keydown", e => {
+    if (e.key === "Enter" && e.target.matches && e.target.matches("input[data-field]")) {
+      e.preventDefault();
+      e.target.blur();
+    }
+  });
+
+  $("itemCategory").addEventListener("change", () => {
+    if (editingCode) return;
+    $("itemId").value = nextItemCode($("itemCategory").value);
+  });
+
+  // Global shortcuts
+  document.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      if (currentUser) { saveDay(currentItems); showSaveStatus("Force-saved ✓"); }
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && lastUndo) {
+      e.preventDefault();
+      undoLast();
+    }
+  });
+
+  // Reset idle timer on any activity
+  ["keydown","click","mousemove","touchstart"].forEach(ev => {
+    document.addEventListener(ev, () => { if (currentUser) resetIdleTimer(); }, { passive: true });
+  });
+});
+</script>
+</body>
+</html>
