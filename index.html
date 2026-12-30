@@ -24,9 +24,12 @@
       table { width: 100% !important; border-collapse: collapse !important; }
       th, td { border: 1px solid #64748b !important; padding: 4px 6px !important; }
       th { background: #e2e8f0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .print-cat { display: block !important; margin-top: 16px; page-break-inside: avoid; }
+      .print-cat table { font-size: 9pt; }
     }
     .print-only { display: none; }
     .print-summary { display: none; }
+    .print-cat { display: none; }
     @keyframes pop { from { opacity: 0; transform: translateY(16px) scale(.96); } to { opacity: 1; transform: none; } }
     .animate-pop { animation: pop .4s cubic-bezier(.2,.8,.2,1); }
     input[type=number]::-webkit-inner-spin-button { opacity: 0.3; }
@@ -41,41 +44,22 @@
     .role-manager { background: #dbeafe; color: #1e40af; }
     .role-cashier { background: #dcfce7; color: #166534; }
 
-    /* inline cell styles */
-    .cell-input {
-      border: 1px solid transparent;
-      background: transparent;
-      text-align: center;
-      width: 100%;
-      max-width: 78px;
-      padding: 2px 4px;
-      border-radius: 4px;
-      font-size: 11px;
-      font-weight: 600;
-      transition: border-color .12s, background .12s;
-    }
+    .cell-input { border: 1px solid transparent; background: transparent; text-align: center; width: 100%; max-width: 78px; padding: 2px 4px; border-radius: 4px; font-size: 11px; font-weight: 600; transition: border-color .12s, background .12s; }
     .cell-input:hover { border-color: #cbd5e1; background: #fff; }
     .cell-input:focus { border-color: #3b82f6; background: #fff; outline: none; box-shadow: 0 0 0 2px rgba(59,130,246,.2); }
-    .cell-input.saving { opacity: .55; }
-    .cell-input.saved  { animation: savedFlash 0.6s ease-out; }
+    .cell-input.saved { animation: savedFlash 0.6s ease-out; }
     @keyframes savedFlash { 0% { background: #d1fae5; } 100% { background: transparent; } }
     .row-neg input, .row-neg td { background: #fee2e2 !important; }
     .row-neg td[data-cell="closing"] { color: #991b1b !important; }
     tr.row-low td[data-cell="closing"] { color: #b45309 !important; }
 
-    /* undo toast */
-    #undoToast {
-      position: fixed; bottom: 20px; right: 20px; z-index: 45;
-      transition: opacity .25s, transform .25s;
-    }
+    #undoToast { position: fixed; bottom: 20px; right: 20px; z-index: 45; transition: opacity .25s, transform .25s; }
     #undoToast.hide { opacity: 0; transform: translateY(10px); pointer-events: none; }
+    #idleWarn { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 48; transition: opacity .3s; }
 
-    /* session idle alert */
-    #idleWarn {
-      position: fixed; top: 60px; left: 50%; transform: translateX(-50%);
-      z-index: 48;
-      transition: opacity .3s;
-    }
+    /* Category breakdown bars */
+    .cat-bar-track { background: #e2e8f0; height: 6px; border-radius: 3px; overflow: hidden; }
+    .cat-bar-fill  { height: 6px; border-radius: 3px; transition: width .4s ease-out; }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans min-h-screen">
@@ -260,6 +244,17 @@
       </div>
     </section>
 
+    <!-- ═══════════ CATEGORY BREAKDOWN ═══════════ -->
+    <section id="categoryBreakdown" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden no-print">
+      <div class="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
+        <h3 class="text-sm font-bold tracking-wide">
+          <i class="fa-solid fa-layer-group mr-2 text-cyan-400"></i>TOTAL SALES BY CATEGORY
+        </h3>
+        <span id="catTotalBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-700 text-slate-200">$0.00</span>
+      </div>
+      <div class="p-4 grid md:grid-cols-3 gap-4" id="categoryCards"></div>
+    </section>
+
     <!-- Filters + bulk helpers -->
     <section class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3 no-print">
       <div class="flex flex-wrap gap-2" id="categoryFilter">
@@ -319,7 +314,7 @@
       </div>
     </section>
 
-    <!-- Day notes (visible to all roles) -->
+    <!-- Day notes -->
     <section class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 no-print">
       <label class="block text-xs font-bold text-slate-600 uppercase mb-2">
         <i class="fa-solid fa-note-sticky mr-1 text-amber-500"></i>Day notes (visible to all roles)
@@ -331,7 +326,6 @@
     <!-- ═══════════ SUMMARY NOTES & POS REPORTS ═══════════ -->
     <section id="summarySection" class="grid md:grid-cols-2 gap-4 no-print">
 
-      <!-- SUMMARY NOTES -->
       <div class="bg-white rounded-xl shadow-sm border-2 border-slate-300 overflow-hidden summary-box">
         <div class="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
           <h3 class="text-sm font-bold tracking-wide"><i class="fa-solid fa-receipt mr-2 text-amber-400"></i>SUMMARY NOTES</h3>
@@ -373,7 +367,6 @@
         </div>
       </div>
 
-      <!-- POS REPORTS -->
       <div class="bg-white rounded-xl shadow-sm border-2 border-slate-300 overflow-hidden summary-box">
         <div class="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
           <h3 class="text-sm font-bold tracking-wide"><i class="fa-solid fa-cash-register mr-2 text-emerald-400"></i>POS REPORTS</h3>
@@ -434,6 +427,23 @@
         </div>
       </div>
       <div style="margin-top:8px;font-size:9pt;"><b>Day notes:</b> <span id="pDayNotes">—</span></div>
+    </div>
+
+    <!-- Print Category Breakdown -->
+    <div class="print-cat">
+      <h4 style="font-size:11pt;font-weight:bold;border-bottom:2px solid #0f172a;padding-bottom:4px;margin-bottom:6px;">TOTAL SALES BY CATEGORY</h4>
+      <table>
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th style="text-align:center;">Items</th>
+            <th style="text-align:center;">Sold Qty</th>
+            <th style="text-align:right;">Revenue</th>
+            <th style="text-align:right;">% Share</th>
+          </tr>
+        </thead>
+        <tbody id="pCatBody"></tbody>
+      </table>
     </div>
 
     <!-- Print Signatures -->
@@ -547,7 +557,6 @@
         <h3 class="font-bold text-base"><i class="fa-solid fa-users-gear mr-2 text-purple-600"></i>User Management</h3>
         <button id="closeUsersX" type="button"><i class="fa-solid fa-xmark text-lg"></i></button>
       </div>
-
       <div class="bg-blue-50 border border-blue-200 rounded-xl p-4">
         <h4 class="text-xs font-bold text-blue-800 uppercase mb-3">Create New User</h4>
         <form id="createUserForm" class="grid sm:grid-cols-2 md:grid-cols-4 gap-2">
@@ -567,7 +576,6 @@
           </button>
         </form>
       </div>
-
       <div class="grid sm:grid-cols-3 gap-2 text-[10px]">
         <div class="bg-rose-50 border border-rose-200 rounded-lg p-2">
           <span class="role-badge role-admin">ADMIN</span>
@@ -582,7 +590,6 @@
           <p class="mt-1 text-slate-600">Inline edit Added, Sold, To Tots, Comments + Summary Notes &amp; POS Reports.</p>
         </div>
       </div>
-
       <div>
         <h4 class="text-xs font-bold text-slate-600 uppercase mb-2">Existing Users</h4>
         <div id="userList" class="space-y-2"></div>
@@ -641,15 +648,15 @@
 
 /* ============================================================
    UNHOUSE BAR — DAILY STOCK & SALES MANAGER
-   + Inline editing + Dynamic title + Undo + bulk + Day notes
+   + Category breakdown (live) + everything before
    ============================================================ */
 
 const DEPOT = "UNHOUSE BAR";
 const PREFIX = "unhouse_bar_";
 const CATEGORIES = [
-  { name: "Beers & Malt",                 prefix: "BM" },
-  { name: "Soft Drinks & Energy Drinks",  prefix: "SE" },
-  { name: "Spirits, Whisky & Wine",       prefix: "SP" }
+  { name: "Beers & Malt",                 prefix: "BM", color: "#f59e0b" },
+  { name: "Soft Drinks & Energy Drinks",  prefix: "SE", color: "#3b82f6" },
+  { name: "Spirits, Whisky & Wine",       prefix: "SP", color: "#8b5cf6" }
 ];
 
 let currentUser     = null;
@@ -657,7 +664,7 @@ let currentItems    = [];
 let currentCategory = "All";
 let editingCode     = null;
 let saveTimer       = null;
-let lastUndo        = null;       // { code, field, oldVal }
+let lastUndo        = null;
 let undoTimeout     = null;
 
 const dailyKey    = d => PREFIX + "daily_" + d;
@@ -713,7 +720,6 @@ const canBackupRestore = () => isAdmin();
 const canUpload        = () => isAdmin();
 const canCarryForward  = () => isAdmin();
 
-/* ---------- DAY LOCK ---------- */
 function getApproval(date) { return loadJSON(approvalKey(date), null); }
 function isDayApproved(date) { return !!getApproval(date); }
 
@@ -737,12 +743,7 @@ function sampleItems() {
 }
 
 function defaultSummary() {
-  return {
-    credit: 0, gift_card: 0, disc_comp: 0, exp_cash: 0,
-    ssp: 0, usd: 0, rate: 4500,
-    excess: 0, shortage: 0, pos_ssp: 0, pos_usd: 0,
-    pos_notes: ""
-  };
+  return { credit: 0, gift_card: 0, disc_comp: 0, exp_cash: 0, ssp: 0, usd: 0, rate: 4500, excess: 0, shortage: 0, pos_ssp: 0, pos_usd: 0, pos_notes: "" };
 }
 
 function loadDay(date) {
@@ -837,7 +838,7 @@ function saveDayNotes() {
   showSaveStatus("Notes saved");
 }
 
-/* ---------- CALCULATIONS ---------- */
+/* ---------- CALC ---------- */
 function calc(it) {
   const opening  = Number(it.opening) || 0;
   const added    = Number(it.added)   || 0;
@@ -860,6 +861,126 @@ function sortItems(items) {
     if (na !== nb) return na - nb;
     return (a.item_code||"").localeCompare(b.item_code||"");
   });
+}
+
+/* ---------- CATEGORY BREAKDOWN ---------- */
+function computeCategoryBreakdown() {
+  const map = {};
+  CATEGORIES.forEach(c => {
+    map[c.name] = { name: c.name, color: c.color, items: 0, sold: 0, revenue: 0, topItem: null, topRevenue: 0 };
+  });
+
+  currentItems.forEach(it => {
+    if (!map[it.category]) {
+      map[it.category] = { name: it.category, color: "#64748b", items: 0, sold: 0, revenue: 0, topItem: null, topRevenue: 0 };
+    }
+    const c = calc(it);
+    const g = map[it.category];
+    g.items++;
+    g.sold    += c.sold;
+    g.revenue += c.amount;
+    if (c.amount > g.topRevenue) { g.topRevenue = c.amount; g.topItem = it; }
+  });
+
+  const list = Object.values(map).filter(g => g.items > 0 || g.sold > 0 || g.revenue > 0);
+  list.sort((a,b) => b.revenue - a.revenue);
+
+  const totalRev = list.reduce((a,b) => a + b.revenue, 0);
+  const totalSold = list.reduce((a,b) => a + b.sold, 0);
+  list.forEach(g => g.pct = totalRev > 0 ? (g.revenue / totalRev) * 100 : 0);
+
+  return { list, totalRev, totalSold };
+}
+
+function renderCategoryBreakdown() {
+  const { list, totalRev, totalSold } = computeCategoryBreakdown();
+  const container = $("categoryCards");
+  const totalBadge = $("catTotalBadge");
+
+  totalBadge.textContent = "$" + totalRev.toFixed(2);
+  container.replaceChildren();
+
+  if (!list.length) {
+    container.innerHTML = '<div class="text-slate-400 text-sm text-center md:col-span-3 py-6">No items yet.</div>';
+    renderPrintCat([]);
+    return;
+  }
+
+  list.forEach(g => {
+    const card = document.createElement("div");
+    card.className = "border border-slate-200 rounded-lg p-3 hover:shadow-md transition";
+    const topLine = g.topItem
+      ? `<div class="text-[10px] text-slate-500 mt-1">Top seller: <b class="text-slate-700">${g.topItem.description}</b> · $${g.topRevenue.toFixed(2)}</div>`
+      : `<div class="text-[10px] text-slate-400 mt-1">No sales yet</div>`;
+    card.innerHTML = `
+      <div class="flex items-start justify-between mb-2">
+        <div>
+          <div class="text-xs font-bold text-slate-800">${g.name}</div>
+          <div class="text-[10px] text-slate-500">${g.items} item${g.items !== 1 ? 's' : ''}</div>
+        </div>
+        <div class="text-right">
+          <div class="text-lg font-bold" style="color:${g.color}">$${g.revenue.toFixed(2)}</div>
+          <div class="text-[10px] text-slate-500">${g.pct.toFixed(1)}%</div>
+        </div>
+      </div>
+      <div class="cat-bar-track mb-2">
+        <div class="cat-bar-fill" style="width:${g.pct.toFixed(1)}%; background:${g.color};"></div>
+      </div>
+      <div class="flex justify-between text-[11px] text-slate-600">
+        <span>Sold: <b>${g.sold}</b></span>
+        <span>${g.pct.toFixed(1)}% share</span>
+      </div>
+      ${topLine}
+    `;
+    container.appendChild(card);
+  });
+
+  // Summary row at the bottom
+  const grand = document.createElement("div");
+  grand.className = "md:col-span-3 bg-slate-50 border border-slate-300 rounded-lg p-3 flex flex-wrap items-center justify-between text-xs";
+  grand.innerHTML = `
+    <span class="font-bold text-slate-700 uppercase tracking-wide">Grand Total</span>
+    <div class="flex gap-6">
+      <span>Sold: <b>${totalSold}</b></span>
+      <span>Revenue: <b class="text-emerald-700">$${totalRev.toFixed(2)}</b></span>
+      <span>Categories: <b>${list.length}</b></span>
+    </div>
+  `;
+  container.appendChild(grand);
+
+  renderPrintCat(list, totalRev, totalSold);
+}
+
+function renderPrintCat(list, totalRev = 0, totalSold = 0) {
+  const tbody = $("pCatBody");
+  if (!tbody) return;
+  tbody.replaceChildren();
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">No sales</td></tr>';
+    return;
+  }
+  list.forEach(g => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><b>${g.name}</b></td>
+      <td style="text-align:center;">${g.items}</td>
+      <td style="text-align:center;">${g.sold}</td>
+      <td style="text-align:right;">$${g.revenue.toFixed(2)}</td>
+      <td style="text-align:right;">${g.pct.toFixed(1)}%</td>
+    `;
+    tbody.appendChild(tr);
+  });
+  const tr = document.createElement("tr");
+  tr.style.fontWeight = "bold";
+  tr.style.background = "#f1f5f9";
+  tr.innerHTML = `
+    <td>TOTAL</td>
+    <td style="text-align:center;">${list.reduce((a,b)=>a+b.items,0)}</td>
+    <td style="text-align:center;">${totalSold}</td>
+    <td style="text-align:right;">$${totalRev.toFixed(2)}</td>
+    <td style="text-align:right;">100.0%</td>
+  `;
+  tbody.appendChild(tr);
 }
 
 /* ---------- RENDER ---------- */
@@ -892,7 +1013,6 @@ function render() {
     else if (low) tr.classList.add("row-low");
     tr.dataset.code = it.item_code;
 
-    // Inline editable cell
     const ec = (field, val, opts = {}) => {
       const editableBase = opts.editable !== undefined ? opts.editable : admin;
       const editable = editableBase && !locked;
@@ -934,6 +1054,7 @@ function render() {
 
   updateKPIs();
   updateSummaryCalc();
+  renderCategoryBreakdown();
   applySummaryPermissions();
 }
 
@@ -1015,11 +1136,7 @@ function handleInlineChange(e) {
   const item  = currentItems.find(i => i.item_code === code);
   if (!item) return;
 
-  if (isDayApproved($("selectedDate").value)) {
-    showSaveStatus("Day is approved — locked");
-    render();
-    return;
-  }
+  if (isDayApproved($("selectedDate").value)) { showSaveStatus("Day is approved — locked"); render(); return; }
 
   const admin = canEditItems();
   const stock = canEditStock();
@@ -1044,23 +1161,17 @@ function handleInlineChange(e) {
   } else {
     val = String(val).slice(0, 300);
   }
-
-  // Skip if unchanged
   if (String(oldVal) === String(val)) return;
 
   item[field] = val;
-
-  // flash saved animation
   inp.classList.add("saved");
   setTimeout(() => inp.classList.remove("saved"), 650);
 
-  // register undo
   lastUndo = { code, field, oldVal };
   showUndo(`Changed ${field} of ${code}`);
 
   saveDay(currentItems);
 
-  // Update row only
   const tr = inp.closest("tr");
   const c  = calc(item);
   if (tr) {
@@ -1071,17 +1182,15 @@ function handleInlineChange(e) {
     const low = c.closing <= (Number(item.min_stock) || 5) && !neg;
     closingCell.textContent = (neg ? '⚠ ' : '') + c.closing;
     closingCell.className = "p-3 text-center bg-slate-50 font-extrabold";
-    if (neg) {
-      tr.classList.add("row-neg");
-      closingCell.title = "Negative closing — check values";
-    } else {
-      tr.classList.remove("row-neg");
-      closingCell.title = "";
+    if (neg) { tr.classList.add("row-neg"); closingCell.title = "Negative closing"; }
+    else {
+      tr.classList.remove("row-neg"); closingCell.title = "";
       if (low) tr.classList.add("row-low"); else tr.classList.remove("row-low");
     }
   }
   updateKPIs();
   updateSummaryCalc();
+  renderCategoryBreakdown();     // ← live category breakdown!
 }
 
 /* ---------- UNDO ---------- */
@@ -1089,10 +1198,7 @@ function showUndo(text) {
   $("undoText").textContent = text;
   $("undoToast").classList.remove("hide");
   clearTimeout(undoTimeout);
-  undoTimeout = setTimeout(() => {
-    $("undoToast").classList.add("hide");
-    lastUndo = null;
-  }, 5000);
+  undoTimeout = setTimeout(() => { $("undoToast").classList.add("hide"); lastUndo = null; }, 5000);
 }
 function undoLast() {
   if (!lastUndo) return;
@@ -1127,10 +1233,7 @@ function openItemModal(code = null) {
   const stock = canEditStock();
   const locked = isDayApproved($("selectedDate").value);
 
-  if (!admin && !stock) {
-    alert("Managers have view-only access. Please contact Admin or Cashier.");
-    return;
-  }
+  if (!admin && !stock) { alert("Managers have view-only access."); return; }
 
   if (code) {
     const it = currentItems.find(i => i.item_code === code);
@@ -1162,7 +1265,7 @@ function openItemModal(code = null) {
     $("itemTransfer").readOnly    = !stock || locked;
     $("itemComments").readOnly    = !stock || locked;
   } else {
-    if (!admin) { alert("Only Administrators can create new items."); return; }
+    if (!admin) { alert("Only Admins can create new items."); return; }
     $("modalTitle").textContent = "Add New Item";
     $("itemCategory").value = CATEGORIES[0].name;
     $("itemId").value        = nextItemCode(CATEGORIES[0].name);
@@ -1191,8 +1294,8 @@ function saveItemForm(e) {
   const stock = canEditStock();
   const locked = isDayApproved($("selectedDate").value);
 
-  if (locked) { alert("This day is approved and locked."); return; }
-  if (!admin && !stock) { alert("You don't have permission to modify stock."); return; }
+  if (locked) { alert("Day is approved & locked."); return; }
+  if (!admin && !stock) { alert("You don't have permission."); return; }
 
   const code     = $("itemId").value.trim();
   const isNew    = !editingCode;
@@ -1200,7 +1303,7 @@ function saveItemForm(e) {
 
   if (!code) { alert("Item ID is required"); return; }
   if (isNew && !admin) { alert("Only Admins can create new items."); return; }
-  if (!isNew && !existing) { alert("Item not found — please refresh."); return; }
+  if (!isNew && !existing) { alert("Item not found."); return; }
 
   const description = admin ? $("itemDescription").value.trim() : existing.description;
   const category    = admin ? $("itemCategory").value          : existing.category;
@@ -1249,7 +1352,7 @@ function doBulkAction(action) {
   const map = { clearSold:"sold", clearAdded:"added", clearTransfer:"transfer_to_tots" };
   const field = map[action];
   if (!field) return;
-  if (!confirm(`Zero out "${field}" for ALL ${currentItems.length} items?\nThis cannot be undone except via Backup Restore.`)) return;
+  if (!confirm(`Zero out "${field}" for ALL ${currentItems.length} items?`)) return;
   currentItems.forEach(it => { it[field] = 0; });
   saveDay(currentItems);
   render();
@@ -1268,9 +1371,7 @@ function loadDate(date) {
   updateApprovalUI();
   render();
   loadSummaryIntoUI(date);
-  if (data._carried) {
-    showSaveStatus(`Carried forward ${data._carried} items`);
-  }
+  if (data._carried) showSaveStatus(`Carried forward ${data._carried} items`);
 }
 
 /* ---------- APPROVAL ---------- */
@@ -1299,11 +1400,10 @@ function updateApprovalUI() {
 function approveDay() {
   if (!canApprove()) { alert("Only Managers and Admins can approve."); return; }
   const date = $("selectedDate").value;
-  if (isDayApproved(date)) { alert("This day is already approved."); return; }
-  if (!currentItems.length) { alert("Nothing to approve — no items on this date."); return; }
+  if (isDayApproved(date)) { alert("Already approved."); return; }
+  if (!currentItems.length) { alert("Nothing to approve."); return; }
   const total = currentItems.reduce((a,it)=>a+(Number(it.sold)||0)*(Number(it.price)||0), 0);
-  const msg = `Approve day ${date}?\n\nTotal Sales: $${total.toFixed(2)}\nItems: ${currentItems.length}\n\nOnce approved, the day is LOCKED — only Admins can re-open.`;
-  if (!confirm(msg)) return;
+  if (!confirm(`Approve day ${date}?\n\nTotal Sales: $${total.toFixed(2)}\nItems: ${currentItems.length}`)) return;
   saveJSON(approvalKey(date), { by: currentUser.username, name: currentUser.name, at: new Date().toISOString() });
   updateApprovalUI();
   render();
@@ -1314,7 +1414,7 @@ function reopenDay() {
   if (!isAdmin()) return;
   const date = $("selectedDate").value;
   if (!isDayApproved(date)) return;
-  if (!confirm("Re-open this approved day? Cashiers will be able to edit again.")) return;
+  if (!confirm("Re-open this approved day?")) return;
   localStorage.removeItem(approvalKey(date));
   updateApprovalUI();
   render();
@@ -1332,22 +1432,13 @@ function handleLogin(e) {
   );
   const errEl = $("loginError");
 
-  if (!user) {
-    errEl.textContent = "Invalid credentials";
-    errEl.classList.remove("hidden");
-    return;
-  }
-  if (user.disabled) {
-    errEl.textContent = "This account has been disabled. Contact admin.";
-    errEl.classList.remove("hidden");
-    return;
-  }
+  if (!user) { errEl.textContent = "Invalid credentials"; errEl.classList.remove("hidden"); return; }
+  if (user.disabled) { errEl.textContent = "This account has been disabled."; errEl.classList.remove("hidden"); return; }
 
   currentUser = { username: user.username, name: user.name, role: user.role };
   saveJSON(SESSION_KEY, currentUser);
   errEl.classList.add("hidden");
   closeModal("loginModal");
-
   applyRoleVisibility();
   loadDate(today());
   resetIdleTimer();
@@ -1357,7 +1448,6 @@ function applyRoleVisibility() {
   if (!currentUser) return;
   const role = currentUser.role;
 
-  // Dynamic header title: role badge + full name pill
   const badge = $("headerRoleBadge");
   const pill  = $("headerUserPill");
   badge.textContent = role.toUpperCase();
@@ -1392,24 +1482,17 @@ function showSaveStatus(msg) {
   saveTimer = setTimeout(() => s.classList.add("opacity-0"), 2000);
 }
 
-/* ---------- IDLE TIMER ---------- */
 let idleTimer = null;
 function resetIdleTimer() {
   clearTimeout(idleTimer);
   $("idleWarn").classList.add("hidden");
-  idleTimer = setTimeout(() => {
-    $("idleWarn").classList.remove("hidden");
-  }, 8 * 60 * 60 * 1000);
+  idleTimer = setTimeout(() => $("idleWarn").classList.remove("hidden"), 8 * 60 * 60 * 1000);
 }
 
 /* ============================================================
    USER MANAGEMENT
    ============================================================ */
-function openUsersModal() {
-  if (!canManageUsers()) return;
-  renderUserList();
-  showModal("userModal");
-}
+function openUsersModal() { if (!canManageUsers()) return; renderUserList(); showModal("userModal"); }
 
 function renderUserList() {
   const users = ensureUsers();
@@ -1438,7 +1521,6 @@ function renderUserList() {
     `;
     box.appendChild(div);
   });
-
   box.querySelectorAll(".edit-user-btn").forEach(btn => {
     btn.onclick = () => {
       const u = ensureUsers().find(x => x.username === btn.dataset.username);
@@ -1484,7 +1566,6 @@ function saveUserEdit(e) {
   const users = ensureUsers();
   const idx = users.findIndex(u => u.username === username);
   if (idx < 0) { alert("User not found"); return; }
-
   const self = currentUser && currentUser.username === username;
   const newRole = $("euRole").value;
 
@@ -1493,9 +1574,8 @@ function saveUserEdit(e) {
     if (adminCount <= 1) { alert("Cannot demote the last Admin."); return; }
   }
   if (self && newRole !== "Admin") {
-    if (!confirm("You're changing your own role. You'll lose admin access after saving. Continue?")) return;
+    if (!confirm("You're changing your own role. Continue?")) return;
   }
-
   users[idx].name = $("euName").value.trim();
   users[idx].role = newRole;
   users[idx].disabled = $("euDisabled").checked;
@@ -1505,14 +1585,12 @@ function saveUserEdit(e) {
     users[idx].password = pwd;
   }
   saveJSON(USERS_KEY, users);
-
   if (self) {
     currentUser.name = users[idx].name;
     currentUser.role = users[idx].role;
     saveJSON(SESSION_KEY, currentUser);
     applyRoleVisibility();
   }
-
   closeModal("editUserModal");
   renderUserList();
   loadDate($("selectedDate").value);
@@ -1530,8 +1608,7 @@ function deleteUser() {
     alert("Cannot delete the last Admin."); return;
   }
   if (!confirm(`Permanently delete user "${username}"?`)) return;
-  const next = users.filter(u => u.username !== username);
-  saveJSON(USERS_KEY, next);
+  saveJSON(USERS_KEY, users.filter(u => u.username !== username));
   closeModal("editUserModal");
   renderUserList();
   showSaveStatus(`User "${username}" deleted`);
@@ -1550,7 +1627,8 @@ function backupCurrentDay() {
     items: currentItems,
     summary: loadSummary(date),
     approval: getApproval(date),
-    day_notes: loadDayNotes(date)
+    day_notes: loadDayNotes(date),
+    category_breakdown: computeCategoryBreakdown().list
   };
   downloadJSON(payload, `UNHOUSE_BAR_backup_${date}.json`);
   showSaveStatus("Backup downloaded");
@@ -1594,15 +1672,12 @@ function handleRestoreFile(file) {
       if (!data || !data.items || !data.date) throw new Error("Invalid backup file");
       const targetDate = data.date;
       if (!confirm(`Restore backup for ${targetDate}?\nThis will overwrite current data for that date.`)) return;
-
       saveJSON(dailyKey(targetDate), { date: targetDate, items: data.items });
       if (data.summary) saveJSON(summaryKey(targetDate), { ...defaultSummary(), ...data.summary });
       if (data.approval) saveJSON(approvalKey(targetDate), data.approval);
       if (data.day_notes) saveJSON(notesKey(targetDate), data.day_notes);
-
       loadDate(targetDate);
-      showImportResult("Restore Complete",
-        `<p>Restored <b>${data.items.length}</b> item(s) and summary for <b>${targetDate}</b>.</p>`);
+      showImportResult("Restore Complete", `<p>Restored <b>${data.items.length}</b> item(s) for <b>${targetDate}</b>.</p>`);
       showSaveStatus("Restored " + targetDate);
     } catch (err) {
       showImportResult("Restore Failed", `<p class="text-rose-600 font-semibold">${err.message}</p>`);
@@ -1628,6 +1703,7 @@ function downloadTemplate() {
   ];
 
   const s = loadSummary(date);
+  const cb = computeCategoryBreakdown();
   const sum = [
     ["SUMMARY NOTES",""],
     ["Total Sales", currentItems.reduce((a,it)=>a+(Number(it.sold)||0)*(Number(it.price)||0), 0).toFixed(2)],
@@ -1638,31 +1714,20 @@ function downloadTemplate() {
     ["Excess", s.excess], ["Shortage", s.shortage], ["SSP", s.pos_ssp], ["USD", s.pos_usd],
     ["Notes", s.pos_notes || ""],
     [],
-    ["DAY NOTES", loadDayNotes(date)]
-  ];
-  const wsSum = XLSX.utils.aoa_to_sheet(sum);
-  wsSum["!cols"] = [{ wch: 24 }, { wch: 48 }];
-
-  const info = [
-    ["UNHOUSE BAR — DAILY ENTRY TEMPLATE"],
-    ["Date", date],
-    ["Generated", new Date().toLocaleString()],
-    ["Generated By", currentUser ? currentUser.name : "—"],
+    ["DAY NOTES", loadDayNotes(date)],
     [],
-    ["HOW TO USE THIS TEMPLATE"],
-    ["1. Fill in: Opening, Added, Sold, To Tots, Comments (Price if Admin)."],
-    ["2. Do NOT change 'Item ID' — matching key on upload."],
-    ["3. Save as .xlsx and upload via the Upload button."],
-    ["4. Rows with empty Item ID are skipped. Existing rows are updated."],
-    ["5. Upload is Admin-only. Cashiers should enter data on screen."]
+    ["CATEGORY BREAKDOWN",""],
+    ["Category","Revenue","Sold Qty","% Share"]
   ];
-  const wsInfo = XLSX.utils.aoa_to_sheet(info);
-  wsInfo["!cols"] = [{ wch: 42 }, { wch: 30 }];
+  cb.list.forEach(g => sum.push([g.name, g.revenue.toFixed(2), g.sold, g.pct.toFixed(1)+"%" ]));
+  sum.push(["TOTAL", cb.totalRev.toFixed(2), cb.totalSold, "100.0%"]);
+
+  const wsSum = XLSX.utils.aoa_to_sheet(sum);
+  wsSum["!cols"] = [{ wch: 24 }, { wch: 48 }, { wch: 12 }, { wch: 12 }];
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Items");
   XLSX.utils.book_append_sheet(wb, wsSum, "Summary");
-  XLSX.utils.book_append_sheet(wb, wsInfo, "Instructions");
   XLSX.writeFile(wb, `UNHOUSE_BAR_Template_${date}.xlsx`);
   showSaveStatus("Template downloaded");
 }
@@ -1682,11 +1747,11 @@ function handleUploadFile(file) {
       const sheetName = wb.SheetNames.find(n => /item/i.test(n)) || wb.SheetNames[0];
       const ws        = wb.Sheets[sheetName];
       const rows      = XLSX.utils.sheet_to_json(ws, { defval: "" });
-      if (!rows || !rows.length) { alert("No rows found in the uploaded file."); return; }
+      if (!rows || !rows.length) { alert("No rows found."); return; }
 
       const firstRow = rows[0];
       const hasId = Object.keys(firstRow).some(k => /item\s*id|item\s*code|^code$|^id$/i.test(k.trim()));
-      if (!hasId) { alert("Missing 'Item ID' column. Please use the downloaded template."); return; }
+      if (!hasId) { alert("Missing 'Item ID' column. Use the downloaded template."); return; }
 
       const updates = [];
       rows.forEach(r => {
@@ -1710,7 +1775,7 @@ function handleUploadFile(file) {
         });
       });
 
-      if (!updates.length) { alert("No valid rows found."); return; }
+      if (!updates.length) { alert("No valid rows."); return; }
 
       let created = 0, updated = 0, skipped = 0;
       const skippedList = [];
@@ -1742,7 +1807,6 @@ function handleUploadFile(file) {
         }
       });
 
-      // Try Summary sheet too (optional)
       const sumName = wb.SheetNames.find(n => /summary/i.test(n));
       if (sumName) {
         const sRows = XLSX.utils.sheet_to_json(wb.Sheets[sumName], { header:1, defval:"" });
@@ -1761,8 +1825,6 @@ function handleUploadFile(file) {
         cur.rate      = pick("exchange rate") || cur.rate;
         cur.excess    = pick("excess");
         cur.shortage  = pick("shortage");
-        cur.pos_ssp   = pick("ssp");
-        cur.pos_usd   = pick("usd");
         if (map["notes"] !== undefined) cur.pos_notes = String(map["notes"]);
         saveJSON(summaryKey($("selectedDate").value), cur);
         loadSummaryIntoUI($("selectedDate").value);
@@ -1776,7 +1838,7 @@ function handleUploadFile(file) {
         `<p><b>Updated:</b> ${updated}</p>` +
         `<p><b>Created:</b> ${created}</p>` +
         `<p><b>Skipped:</b> ${skipped}</p>` +
-        (skippedList.length ? `<div class="bg-amber-50 border border-amber-200 rounded p-2"><b>Skipped items:</b><ul class="list-disc list-inside mt-1">${skippedList.slice(0, 20).map(s => `<li>${s}</li>`).join("")}</ul></div>` : "");
+        (skippedList.length ? `<div class="bg-amber-50 border border-amber-200 rounded p-2"><b>Skipped:</b><ul class="list-disc list-inside mt-1">${skippedList.slice(0, 20).map(s => `<li>${s}</li>`).join("")}</ul></div>` : "");
 
       showImportResult("Upload Complete", summaryHtml);
       showSaveStatus("Uploaded " + (updated + created) + " item(s)");
@@ -1794,7 +1856,7 @@ function showImportResult(title, html) {
   showModal("importModal");
 }
 
-/* ---------- CSV ---------- */
+/* ---------- CSV (with category breakdown) ---------- */
 function exportCSV() {
   const date = $("selectedDate").value;
   const headers = ["#","Item ID","Description","Category","Unit","Opening","Added","Total","Sold","Price","Amount","To Tots","Closing","Comments"];
@@ -1807,6 +1869,8 @@ function exportCSV() {
   const s = loadSummary(date);
   const totalSales = currentItems.reduce((a, it) => a + (Number(it.sold)||0)*(Number(it.price)||0), 0);
   const sspUsd = s.rate > 0 ? s.ssp / s.rate : 0;
+  const cb = computeCategoryBreakdown();
+
   rows.push([]);
   rows.push(["SUMMARY NOTES"]);
   rows.push(["Total Sales", totalSales.toFixed(2)]);
@@ -1827,6 +1891,11 @@ function exportCSV() {
   rows.push(["Notes", (s.pos_notes||"").replace(/\n/g, " | ")]);
   rows.push([]);
   rows.push(["DAY NOTES", loadDayNotes(date)]);
+  rows.push([]);
+  rows.push(["TOTAL SALES BY CATEGORY"]);
+  rows.push(["Category","Items","Sold Qty","Revenue","% Share"]);
+  cb.list.forEach(g => rows.push([g.name, g.items, g.sold, g.revenue.toFixed(2), g.pct.toFixed(1)+"%"]));
+  rows.push(["TOTAL", cb.list.reduce((a,b)=>a+b.items,0), cb.totalSold, cb.totalRev.toFixed(2), "100.0%"]);
 
   const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");
   const blob = new Blob([csv], { type: "text/csv" });
@@ -1841,10 +1910,11 @@ function printReport() {
   $("printUser").textContent = currentUser ? `${currentUser.name} (${currentUser.role})` : "--";
   updateSummaryCalc();
   updateApprovalUI();
+  renderCategoryBreakdown();
   window.print();
 }
 
-/* ---------- MULTI-DAY REPORT ---------- */
+/* ---------- MULTI-DAY REPORT (with category breakdown across range) ---------- */
 function generateReport() {
   const start = $("reportStart").value;
   const end   = $("reportEnd").value;
@@ -1853,6 +1923,9 @@ function generateReport() {
 
   let totalSold = 0, totalRev = 0, totalTransfer = 0, days = 0;
   const byItem = {}, byDay = [];
+  const byCat = {};    // ← new
+  CATEGORIES.forEach(c => byCat[c.name] = { name:c.name, color:c.color, sold:0, revenue:0, items:new Set() });
+
   let cur = start;
   while (cur <= end) {
     const d = loadJSON(dailyKey(cur));
@@ -1867,6 +1940,11 @@ function generateReport() {
         if (!byItem[it.item_code]) byItem[it.item_code] = { code: it.item_code, desc: it.description, qty: 0, rev: 0 };
         byItem[it.item_code].qty += c.sold;
         byItem[it.item_code].rev += c.amount;
+
+        if (!byCat[it.category]) byCat[it.category] = { name:it.category, color:"#64748b", sold:0, revenue:0, items:new Set() };
+        byCat[it.category].sold += c.sold;
+        byCat[it.category].revenue += c.amount;
+        byCat[it.category].items.add(it.item_code);
       });
       byDay.push({ date: cur, sold: dSold, rev: dRev, cashUsd: s.usd, cashSsp: s.ssp, credit: s.credit, approved: isDayApproved(cur) });
     }
@@ -1884,6 +1962,24 @@ function generateReport() {
     <div class="bg-amber-50 p-3 rounded-lg"><div class="text-[10px] font-bold text-amber-800 uppercase">Revenue</div><div class="text-xl font-bold">$${totalRev.toFixed(2)}</div></div>
     <div class="bg-purple-50 p-3 rounded-lg"><div class="text-[10px] font-bold text-purple-800 uppercase">To Tots</div><div class="text-xl font-bold">${totalTransfer}</div></div>
   </div>`;
+
+  // Category breakdown across range
+  const catList = Object.values(byCat).filter(g => g.revenue > 0 || g.sold > 0);
+  catList.sort((a,b) => b.revenue - a.revenue);
+  catList.forEach(g => g.pct = totalRev > 0 ? (g.revenue / totalRev) * 100 : 0);
+
+  if (catList.length) {
+    html += '<h4 class="font-bold text-slate-700 mb-2 mt-4">By Category (range)</h4><table class="w-full border-collapse text-xs mb-4"><thead><tr class="bg-slate-100"><th class="border p-2 text-left">Category</th><th class="border p-2 text-center">Items</th><th class="border p-2 text-center">Sold</th><th class="border p-2 text-right">Revenue</th><th class="border p-2 text-right">%</th></tr></thead><tbody>';
+    catList.forEach(g => html += `<tr>
+      <td class="border p-2">${g.name}</td>
+      <td class="border p-2 text-center">${g.items.size}</td>
+      <td class="border p-2 text-center">${g.sold}</td>
+      <td class="border p-2 text-right">$${g.revenue.toFixed(2)}</td>
+      <td class="border p-2 text-right">${g.pct.toFixed(1)}%</td>
+    </tr>`);
+    html += `<tr class="bg-slate-100 font-bold"><td class="border p-2">TOTAL</td><td class="border p-2 text-center">—</td><td class="border p-2 text-center">${totalSold}</td><td class="border p-2 text-right">$${totalRev.toFixed(2)}</td><td class="border p-2 text-right">100.0%</td></tr>`;
+    html += '</tbody></table>';
+  }
 
   html += '<h4 class="font-bold text-slate-700 mb-2 mt-4">By Day</h4><table class="w-full border-collapse text-xs mb-4"><thead><tr class="bg-slate-100"><th class="border p-2 text-left">Date</th><th class="border p-2 text-center">Status</th><th class="border p-2 text-center">Sold</th><th class="border p-2 text-right">Revenue</th><th class="border p-2 text-right">USD</th><th class="border p-2 text-right">SSP</th></tr></thead><tbody>';
   byDay.forEach(d => html += `<tr>
@@ -1911,9 +2007,7 @@ function manualCarryForward() {
   const date = $("selectedDate").value;
   const prev = shiftDate(date, -1);
   const prevData = loadJSON(dailyKey(prev));
-  if (!prevData || !prevData.items || !prevData.items.length) {
-    alert("No data in previous day (" + prev + ")"); return;
-  }
+  if (!prevData || !prevData.items || !prevData.items.length) { alert("No data in previous day (" + prev + ")"); return; }
   const existing = new Set(currentItems.map(i => i.item_code));
   const missing  = prevData.items.filter(i => !existing.has(i.item_code));
   if (!missing.length) { alert("All items already present."); return; }
@@ -1948,7 +2042,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Core bindings
   $("loginForm").addEventListener("submit", handleLogin);
   $("logoutBtn").addEventListener("click", () => { localStorage.removeItem(SESSION_KEY); location.reload(); });
   $("prevDateBtn").addEventListener("click", () => loadDate(shiftDate($("selectedDate").value, -1)));
@@ -1968,7 +2061,6 @@ document.addEventListener("DOMContentLoaded", () => {
   $("reopenBtn").addEventListener("click", reopenDay);
   $("usersBtn").addEventListener("click", openUsersModal);
 
-  // Backup / Restore / Template / Upload
   $("backupBtn").addEventListener("click", backupCurrentDay);
   $("restoreBtn").addEventListener("click", () => $("fileRestoreInput").click());
   $("templateBtn").addEventListener("click", downloadTemplate);
@@ -1982,7 +2074,6 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target.files[0]) { handleUploadFile(e.target.files[0]); e.target.value = ""; }
   });
 
-  // Summary + POS fields
   ["sumCredit","sumGiftCard","sumDiscComp","sumExpCash","sumSSP","sumUSD","sumRate",
    "posExcess","posShortage","posSSP","posUSD","posNotes"].forEach(id => {
     const el = $(id);
@@ -1991,27 +2082,16 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // Day notes
-  $("dayNotes").addEventListener("input", () => {
-    saveDayNotes();
-  });
+  $("dayNotes").addEventListener("input", () => { saveDayNotes(); });
 
-  // Bulk actions
   $("bulkAction").addEventListener("change", e => {
     const val = e.target.value;
     if (val) { doBulkAction(val); e.target.value = ""; }
   });
 
-  // Search clear button
-  $("clearSearchBtn").addEventListener("click", () => {
-    $("searchInput").value = "";
-    render();
-  });
-
-  // Undo
+  $("clearSearchBtn").addEventListener("click", () => { $("searchInput").value = ""; render(); });
   $("undoBtn").addEventListener("click", undoLast);
 
-  // Modal
   $("itemForm").addEventListener("submit", saveItemForm);
   $("deleteItemBtn").addEventListener("click", deleteItem);
   $("closeItemX").addEventListener("click", () => closeModal("itemModal"));
@@ -2023,7 +2103,6 @@ document.addEventListener("DOMContentLoaded", () => {
   $("closeImportX").addEventListener("click", () => closeModal("importModal"));
   $("closeImportBtn").addEventListener("click", () => closeModal("importModal"));
 
-  // Users modal
   $("closeUsersX").addEventListener("click", () => closeModal("userModal"));
   $("createUserForm").addEventListener("submit", createUser);
   $("editUserForm").addEventListener("submit", saveUserEdit);
@@ -2045,7 +2124,6 @@ document.addEventListener("DOMContentLoaded", () => {
     render();
   });
 
-  // Table events
   $("tableBody").addEventListener("change", handleInlineChange);
   $("tableBody").addEventListener("click", e => {
     const btn = e.target.closest(".edit-item-btn");
@@ -2063,7 +2141,6 @@ document.addEventListener("DOMContentLoaded", () => {
     $("itemId").value = nextItemCode($("itemCategory").value);
   });
 
-  // Global shortcuts
   document.addEventListener("keydown", e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();
@@ -2075,7 +2152,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Reset idle timer on any activity
   ["keydown","click","mousemove","touchstart"].forEach(ev => {
     document.addEventListener(ev, () => { if (currentUser) resetIdleTimer(); }, { passive: true });
   });
